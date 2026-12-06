@@ -1233,12 +1233,16 @@ async function logout() {
 const CODE_E = ['🍎', '🍌', '🍇', '🍓', '🥕', '🍕', '🐟', '⭐', '🍦'];
 const AVATARS = ['🦊', '🐼', '🐸', '🐱', '🐶', '🦄', '🐵', '🐧', '🐯', '🐨', '🐰', '🐲'];
 let L = { screen: 'pick' };
+// ponytail: nur Name+Tier als Schnellwahl auf diesem Gerät, Konto+Code bleiben auf dem Server
+const PKEY = 'lmc_profiles'; // nicht 'lm_', sonst löscht boot() es
+function profiles() { try { return JSON.parse(localStorage.getItem(PKEY)) || []; } catch (e) { return []; } }
+function rememberProfile(name, avatar) { const ps = profiles().filter(p => p.name.toLowerCase() !== name.toLowerCase()); ps.unshift({ name, avatar }); try { localStorage.setItem(PKEY, JSON.stringify(ps.slice(0, 12))); } catch (e) { /* kein Speicher */ } }
 const NAME_OK = /^[\p{L}\p{N} _-]{2,16}$/u;
 function renderLogin() {
   const el = $('#login'); el.hidden = false;
   let h = '<div class="card"><h1>⛏️ LorenzMinen</h1>';
   if (L.screen === 'pick') {
-    h += '<p>Wer spielt heute?</p><div class="profiles"><button class="prof" data-go="other"><span>🔑</span>Anmelden</button><button class="prof" data-go="new"><span>➕</span>Neu</button></div>';
+    h += '<p>Wer spielt heute?</p><div class="profiles">' + profiles().map((p, i) => `<button class="prof" data-prof="${i}"><span>${p.avatar}</span>${esc(p.name)}</button>`).join('') + '<button class="prof" data-go="other"><span>🔑</span>Anmelden</button><button class="prof" data-go="new"><span>➕</span>Neu</button></div>';
   } else if (L.screen === 'new' || L.screen === 'other') {
     h += `<p>Wie heisst du?</p><input id="nm" maxlength="16" autocomplete="off" value="${esc(L.name || '')}" placeholder="Dein Name">`;
     if (L.screen === 'new') h += `<p>Wähle dein Tier:</p><div class="avs">${AVATARS.map(a => `<button class="av ${L.avatar === a ? 'sel' : ''}" data-av="${a}">${a}</button>`).join('')}</div>`;
@@ -1257,7 +1261,8 @@ function renderLogin() {
 function loginClick(e) {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.av) L.avatar = d.av;
+  if (d.prof !== undefined) { const p = profiles()[+d.prof]; L = { screen: 'code', name: p.name, avatar: p.avatar, code: '' }; }
+  else if (d.av) L.avatar = d.av;
   else if (d.go === 'pick' || d.go === 'new' || d.go === 'other') L = { screen: d.go, name: '', code: '', avatar: d.go === 'new' ? AVATARS[0] : '' };
   else if (d.go === 'newcode' || d.go === 'code') {
     L.name = (L.name || '').trim();
@@ -1294,6 +1299,7 @@ function startGame(name, avatar, code, save) {
   cred = { name, code };
   S = save && save.v === 1 ? save : freshState(name, avatar);
   S.name = name; S.avatar = avatar || S.avatar;
+  rememberProfile(name, S.avatar);
   P = { dir: [0, 1], swing: 0 }; resetP(S.p.x, S.p.y);
   parts = []; bombs = []; log = []; barKey = ''; questKey = ''; buildMode = null;
   initCritters();
