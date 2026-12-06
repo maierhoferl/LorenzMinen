@@ -1,0 +1,35 @@
+// Selbsttest ohne Browser: node check.js
+const assert = require('assert');
+const g = require('./game.js');
+
+g.genTerrain();
+const { terrain, inside, T, W, H, idx, START } = g;
+const count = {}; for (const t of terrain) count[t] = (count[t] || 0) + 1;
+assert(count[T.LAKE] > 50 && count[T.RIVER] > 100 && count[T.MOUNT] > 100 && count[T.OUT] > 1000, 'Welt hat Seen, Flüsse, Berge, Ausland');
+assert(inside[idx(START.x, START.y)] && terrain[idx(START.x, START.y)] === T.GRASS, 'Start auf Gras in der Schweiz');
+const objs = g.genObjects();
+assert.equal(objs[idx(...START.press)].t, 'presse', 'Start-Presse steht');
+assert(Object.values(objs).filter(o => o.k === 'tree').length > 500, 'genug Bäume');
+
+const r = g.rng(42);
+for (const reg of [0, 1, 2]) for (const bomb of [false, true]) {
+  const mix = g.mineMix(reg, bomb, r);
+  assert(mix.gestein && mix.eisen, 'jede Mine hat Gestein + Eisen');
+  const m = g.genMine(mix, true, r);
+  assert.equal(m.c.length, g.MW * g.MH);
+  assert.equal(m.c[g.mi(2, 1)], 'L'); assert.equal(m.c[g.mi(4, 1)], 'P'); assert.equal(m.c[g.mi(7, 0)], 'S');
+  let n = 0; while (g.flood(m) >= 0) n++;
+  assert(n >= 10, 'Wasser rinnt in die Mine');
+  let back = 0, got; while ((got = g.drain(m)).length) back += got.length;
+  assert.equal(back, n, 'Pumpe holt alles Wasser raus');
+}
+assert.deepEqual(g.missing({ stuhl: 1 }, {}), { holz: 1, eisen: 1 });
+assert.deepEqual(g.missing({ stuhl: 1 }, { bretter: 2, eisen: 1 }), {});
+for (const b of Object.values(g.BUILD)) for (const id in b.cost) assert(g.RAW[id] || g.PROD[id], 'Baukosten bekannt: ' + id);
+for (const p of Object.values(g.PROD)) for (const id in p.in) assert(g.RAW[id] || g.PROD[id], 'Rezept bekannt: ' + id);
+
+// Karte zum Anschauen
+const ch = { [T.OUT]: ' ', [T.LAKE]: '~', [T.RIVER]: '=', [T.GRASS]: '.', [T.MOUNT]: '^', [T.SNOW]: 'A' };
+let out = ''; for (let y = 0; y < H; y += 2) { for (let x = 0; x < W; x++) out += x === START.x && Math.abs(y - START.y) < 2 ? '@' : ch[terrain[idx(x, y)]]; out += '\n'; }
+if (process.argv[2] === 'map') console.log(out);
+console.log('✅ alle Checks ok');

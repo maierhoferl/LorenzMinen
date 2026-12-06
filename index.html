@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>LorenzMinen</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⛏️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#bfe4ff;font-family:Fredoka,ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;color:#2b2d42;user-select:none;-webkit-user-select:none;touch-action:none}
+button{font-family:inherit;cursor:pointer;color:inherit}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#bar{position:fixed;top:8px;left:8px;right:200px;display:flex;gap:4px;overflow-x:auto;padding:5px 6px;background:rgba(255,255,255,.9);border-radius:18px;box-shadow:0 4px 0 rgba(0,0,0,.15);scrollbar-width:thin}
+.res{display:flex;align-items:center;gap:3px;padding:2px 7px 2px 3px;border-radius:12px;background:#fff6dc;font-weight:700;font-size:15px;flex:none}
+.res img{width:26px;height:26px}
+.res.zero{opacity:.4}
+.res.pop{animation:pop .6s}
+@keyframes pop{30%{transform:scale(1.4);background:#ffe066}}
+#zoom{position:fixed;top:8px;right:8px;display:flex;gap:5px}
+#zoom button{width:42px;height:42px;border:none;border-radius:14px;background:#fff;box-shadow:0 4px 0 rgba(0,0,0,.18);font-size:22px;font-weight:700}
+#quest{position:fixed;top:64px;left:8px;max-width:380px;background:#fffbe0;border:3px solid #ffcc33;border-radius:16px;padding:7px 12px;font-weight:600;font-size:15px;box-shadow:0 4px 0 rgba(0,0,0,.12)}
+#quest .need{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:13px;color:#b5452f}
+#quest .need img{width:20px;height:20px;vertical-align:middle}
+#hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:rgba(30,30,60,.78);color:#fff;padding:7px 16px;border-radius:22px;font-size:17px;font-weight:600;pointer-events:none;white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
+#hint:empty{display:none}
+#btns{position:fixed;right:10px;bottom:16px;display:grid;grid-template-columns:repeat(2,60px);gap:9px}
+#btns button,#dpad button{width:60px;height:60px;border-radius:18px;border:none;background:#ffd23f;box-shadow:0 5px 0 #c99a00;font-size:27px;position:relative}
+#btns button small{position:absolute;bottom:2px;right:6px;font-size:10px;font-weight:700;opacity:.7}
+#btns button:active,#dpad button:active{transform:translateY(4px);box-shadow:0 1px 0 #c99a00}
+#dpad{position:fixed;left:14px;bottom:16px;display:none;grid-template-columns:repeat(3,60px);gap:6px}
+body.touch #dpad{display:grid}
+#dpad button{background:#fff;box-shadow:0 5px 0 #b8c4d0}
+#toasts{position:fixed;top:120px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:30}
+.toast{background:#fff;border-radius:16px;padding:8px 18px;font-weight:600;font-size:17px;box-shadow:0 4px 0 rgba(0,0,0,.15);animation:tin .45s cubic-bezier(.3,1.6,.5,1);transition:opacity .4s}
+.toast.good{background:#d6ffd1;border:3px solid #52c45a}
+.toast.bad{background:#ffe1e1}
+@keyframes tin{from{transform:scale(.3) translateY(-20px);opacity:0}}
+#modal{position:fixed;inset:0;background:rgba(20,30,60,.45);display:flex;align-items:center;justify-content:center;z-index:20}
+.box{background:#fffdf5;border-radius:26px;width:min(900px,95vw);max-height:90vh;overflow:auto;padding:18px 24px;position:relative;border:5px solid #ffcc33;animation:tin .3s;user-select:text}
+.box h2{margin:0 0 4px;font-size:30px}
+.box h3{margin:18px 0 6px}
+.close{position:sticky;float:right;top:0;border:none;background:#ff6b6b;color:#fff!important;width:42px;height:42px;border-radius:50%;font-size:20px;box-shadow:0 4px 0 #b84646;z-index:2}
+.sub{margin:0 0 10px;opacity:.75}
+.ic{width:28px;height:28px;vertical-align:middle}
+.cost{display:inline-flex;align-items:center;gap:1px;margin-right:6px;font-weight:700}
+.cost.lack{color:#e63946}
+.recipes{display:grid;gap:8px}
+.rec{display:flex;align-items:center;gap:8px;background:#fff;border-radius:16px;padding:6px 10px;box-shadow:0 3px 0 rgba(0,0,0,.08);flex-wrap:wrap}
+.rec .arrow{font-size:22px}
+.rec .out{display:flex;align-items:center;gap:4px;flex:1;min-width:150px}
+.rec.no{opacity:.55}
+.btn{border:none;border-radius:14px;padding:8px 14px;background:#52c45a;color:#fff!important;font-weight:700;font-size:16px;box-shadow:0 4px 0 #368a3c}
+.btn:disabled{background:#bbb;box-shadow:0 4px 0 #999;cursor:default}
+.btn.y{background:#ffb703;box-shadow:0 4px 0 #c98a00}
+.builds{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.bld{background:#fff;border:3px solid #e9e2c8;border-radius:18px;padding:8px;text-align:center;font-size:15px}
+.bld .e{font-size:42px;display:block}
+.bld.ok{border-color:#52c45a;cursor:pointer}
+.bld.ok:hover{transform:scale(1.04)}
+.bld.no{opacity:.55}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
+.kpi{background:#fff;border-radius:16px;padding:8px;text-align:center;box-shadow:0 3px 0 rgba(0,0,0,.08)}
+.kpi b{display:block;font-size:26px;color:#e8272b}
+.prog{height:16px;background:#eee;border-radius:9px;overflow:hidden}
+.prog div{height:100%;background:linear-gradient(90deg,#52c45a,#ffd23f)}
+.bn{display:grid;gap:6px}
+.bnr{display:flex;gap:10px;align-items:center;background:#fff3f0;border-left:6px solid #e63946;border-radius:12px;padding:6px 10px}
+.bnr .ic{width:36px;height:36px}
+.tab{border-collapse:collapse;width:100%;font-size:15px}
+.tab td,.tab th{padding:3px 6px;text-align:left;border-bottom:1px solid #f0ead2}
+.bar{position:relative;height:18px;background:#f3f0e4;border-radius:9px;min-width:120px;overflow:hidden}
+.bar div{height:100%;border-radius:9px}
+.bar span{position:absolute;left:6px;top:0;font-size:13px;font-weight:700}
+.chart{display:flex;align-items:flex-end;gap:4px;height:110px;background:#fff;border-radius:14px;padding:8px}
+.chart div{flex:1;background:linear-gradient(#ffb703,#ff7b00);border-radius:6px 6px 2px 2px;min-height:3px}
+.mine{background:#fff;border-radius:14px;padding:7px 10px;margin-bottom:7px}
+.mix{display:flex;height:28px;border-radius:9px;overflow:hidden;margin-top:4px}
+.mix span{display:flex;align-items:center;justify-content:center;min-width:4px}
+.mix img{width:22px;height:22px}
+#login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:40;background:rgba(191,228,255,.35)}
+.card{background:#fff;border-radius:30px;padding:22px 30px;text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.15);max-width:95vw;max-height:95vh;overflow:auto;border:6px solid #e8272b}
+.card h1{font-size:44px;margin:0;color:#e8272b}
+.card p{font-size:19px;margin:10px 0}
+.profiles{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:560px}
+.prof{border:none;background:#eef6ff;border-radius:20px;padding:10px 14px;min-width:96px;font-size:17px;font-weight:600;box-shadow:0 5px 0 #b8cbe0}
+.prof span{display:block;font-size:44px}
+.avs{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:420px;margin:auto}
+.av{font-size:36px;border:3px solid transparent;background:#f4f4f4;border-radius:16px;width:62px;height:62px}
+.av.sel{border-color:#e8272b;background:#ffe9e9;transform:scale(1.1)}
+#nm{font:inherit;font-size:24px;padding:8px 14px;border-radius:16px;border:3px solid #ccc;text-align:center;width:260px;user-select:text}
+.pad{display:grid;grid-template-columns:repeat(3,74px);gap:10px;justify-content:center;margin:10px 0}
+.pad button{font-size:40px;height:74px;border-radius:20px;border:none;background:#eef6ff;box-shadow:0 5px 0 #b8cbe0}
+.pad button:active{transform:translateY(4px);box-shadow:0 1px 0 #b8cbe0}
+.slots span{display:inline-flex;vertical-align:top;width:56px;height:56px;border:3px dashed #bbb;border-radius:16px;margin:4px;font-size:34px;align-items:center;justify-content:center}
+.big{border:none;background:#e8272b;color:#fff!important;font-size:22px;font-weight:700;border-radius:18px;padding:10px 26px;box-shadow:0 5px 0 #a51b1e;margin-top:12px}
+.back{border:none;background:none;font-size:16px;margin-top:10px;text-decoration:underline;opacity:.7}
+.err{color:#e63946;font-weight:700;min-height:1.2em}
+.shake{animation:sh .4s}
+@keyframes sh{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud" hidden>
+  <div id="bar"></div>
+  <div id="zoom">
+    <button data-k="+" title="Reinzoomen (+)">＋</button>
+    <button data-k="-" title="Rauszoomen (−)">－</button>
+    <button data-k="m" id="mute" title="Ton an/aus (M)">🔊</button>
+    <button data-k="x" title="Speichern &amp; Abmelden">🚪</button>
+  </div>
+  <div id="quest"></div>
+  <div id="hint"></div>
+  <div id="btns">
+    <button data-k="e" title="Hacke / Benutzen (E)">⛏️<small>E</small></button>
+    <button data-k=" " title="Springen (Leertaste)">🦘<small>Leer</small></button>
+    <button data-k="b" title="Bauen (B)">🏗️<small>B</small></button>
+    <button data-k="q" title="Bombe (Q)">💣<small>Q</small></button>
+    <button data-k="f" title="Feuerwerk (F)">🎆<small>F</small></button>
+    <button data-k="c" title="Analyse-Cockpit (C)">📊<small>C</small></button>
+  </div>
+  <div id="dpad">
+    <span></span><button data-d="0,-1">⬆️</button><span></span>
+    <button data-d="-1,0">⬅️</button><span></span><button data-d="1,0">➡️</button>
+    <span></span><button data-d="0,1">⬇️</button><span></span>
+  </div>
+</div>
+<div id="toasts"></div>
+<div id="modal" hidden><div class="box"><button class="close" data-close>✖</button><div id="mbody"></div></div></div>
+<div id="login" hidden></div>
+<script>
+  // Cloudflare-Worker-Adresse für Konten & Spielstände in der Cloud, z.B.
+  // 'https://lorenzminen-api.DEINNAME.workers.dev'. Leer = Spielstand nur in diesem Browser.
+  window.MINEN_API = '';
+</script>
+<script src="game.js"></script>
+</body>
+</html>

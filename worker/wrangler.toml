@@ -1,0 +1,11 @@
+name = "lorenzminen-api"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "HIER_KV_ID_EINTRAGEN"   # npx wrangler kv namespace create LORENZMINEN
+
+[vars]
+# Nach dem Veröffentlichen auf die GitHub-Pages-Adresse setzen, z.B. "https://DEINNAME.github.io"
+ALLOWED_ORIGIN = "*"
