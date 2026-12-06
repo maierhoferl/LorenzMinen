@@ -513,16 +513,14 @@ function freshState(name, avatar) {
   return { v: 1, name, avatar, time: 0, inv: { bombe: 1 }, totals: {}, objs: genObjects(), mines: {}, nextMine: 1, built: {},
     p: { x: START.x, y: START.y, scene: 'world', mine: 0, wx: START.x, wy: START.y }, done: 0, pumped: 0, hist: [0] };
 }
-const saveKey = name => 'lm_save_' + name.toLowerCase();
-function saveLocal() { if (!S) return; try { localStorage.setItem(saveKey(S.name), JSON.stringify(S)); } catch (e) { toast('⚠️ Speichern im Browser ging nicht', 'bad'); } }
-function loadLocal(name) { try { return JSON.parse(localStorage.getItem(saveKey(name))); } catch (e) { return null; } }
 let cloudWarned = false;
 async function saveCloud(keepalive = false) {
-  if (!API || !S || !cred) return;
+  if (!S || !cred) return;
   try { await api('save', { name: cred.name, code: cred.code, save: S }, keepalive); cloudWarned = false; }
-  catch (e) { if (!cloudWarned) { cloudWarned = true; toast('📡 Cloud-Speichern ging nicht – im Browser ist alles gespeichert', 'bad'); } }
+  catch (e) { if (!cloudWarned) { cloudWarned = true; toast('📡 Speichern ging nicht – prüfe das Internet', 'bad'); } }
 }
 async function api(path, body, keepalive = false) {
+  if (!API) throw new Error('kein Server');
   const data = JSON.stringify(body);
   // keepalive-Anfragen dürfen max. 64 KB haben, sonst schlägt fetch sofort fehl
   const r = await fetch(API.replace(/\/$/, '') + '/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: data, keepalive: keepalive && data.length < 60000 });
@@ -885,7 +883,6 @@ function tick1() {
   renderQuest();
   log = log.filter(l => S.time - l[0] <= 300);
   if (sec % 30 === 0) { S.hist.push(Object.values(S.totals).reduce((a, b) => a + b, 0)); if (S.hist.length > 60) S.hist.shift(); }
-  if (sec % 20 === 0) saveLocal();
   if (sec % 120 === 0) saveCloud();
   if (modalKind === 'cockpit') refreshModal();
 }
@@ -1227,7 +1224,7 @@ function press(k) {
   else if (k === 'f') fireworks();
 }
 async function logout() {
-  saveLocal(); closeModal(); buildMode = null;
+  closeModal(); buildMode = null;
   await saveCloud();
   S = null; cred = null; $('#hud').hidden = true; L = { screen: 'pick' }; renderLogin();
 }
@@ -1236,20 +1233,12 @@ async function logout() {
 const CODE_E = ['🍎', '🍌', '🍇', '🍓', '🥕', '🍕', '🐟', '⭐', '🍦'];
 const AVATARS = ['🦊', '🐼', '🐸', '🐱', '🐶', '🦄', '🐵', '🐧', '🐯', '🐨', '🐰', '🐲'];
 let L = { screen: 'pick' };
-function profiles() { try { return JSON.parse(localStorage.getItem('lm_profiles')) || []; } catch (e) { return []; } }
-function rememberProfile(name, avatar, h) { const ps = profiles().filter(p => p.name.toLowerCase() !== name.toLowerCase()); ps.unshift({ name, avatar, h }); try { localStorage.setItem('lm_profiles', JSON.stringify(ps.slice(0, 12))); } catch (e) { /* kein Speicher */ } }
-async function codeHash(name, code) {
-  const txt = 'lm:' + name.toLowerCase() + ':' + code;
-  if (crypto.subtle) return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt)))].map(b => b.toString(16).padStart(2, '0')).join('');
-  let h = 2166136261; for (const c of txt) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return 'f' + (h >>> 0).toString(16); // Fallback ohne https
-}
 const NAME_OK = /^[\p{L}\p{N} _-]{2,16}$/u;
 function renderLogin() {
   const el = $('#login'); el.hidden = false;
   let h = '<div class="card"><h1>⛏️ LorenzMinen</h1>';
   if (L.screen === 'pick') {
-    h += '<p>Wer spielt heute?</p><div class="profiles">' + profiles().map((p, i) => `<button class="prof" data-prof="${i}"><span>${p.avatar}</span>${esc(p.name)}</button>`).join('') +
-      '<button class="prof" data-go="new"><span>➕</span>Neu</button>' + (API ? '<button class="prof" data-go="other"><span>🔑</span>Anderes Gerät</button>' : '') + '</div>';
+    h += '<p>Wer spielt heute?</p><div class="profiles"><button class="prof" data-go="other"><span>🔑</span>Anmelden</button><button class="prof" data-go="new"><span>➕</span>Neu</button></div>';
   } else if (L.screen === 'new' || L.screen === 'other') {
     h += `<p>Wie heisst du?</p><input id="nm" maxlength="16" autocomplete="off" value="${esc(L.name || '')}" placeholder="Dein Name">`;
     if (L.screen === 'new') h += `<p>Wähle dein Tier:</p><div class="avs">${AVATARS.map(a => `<button class="av ${L.avatar === a ? 'sel' : ''}" data-av="${a}">${a}</button>`).join('')}</div>`;
@@ -1268,13 +1257,11 @@ function renderLogin() {
 function loginClick(e) {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.prof !== undefined) { const p = profiles()[+d.prof]; L = { screen: 'code', name: p.name, avatar: p.avatar, code: '' }; }
-  else if (d.av) L.avatar = d.av;
+  if (d.av) L.avatar = d.av;
   else if (d.go === 'pick' || d.go === 'new' || d.go === 'other') L = { screen: d.go, name: '', code: '', avatar: d.go === 'new' ? AVATARS[0] : '' };
   else if (d.go === 'newcode' || d.go === 'code') {
     L.name = (L.name || '').trim();
     if (!NAME_OK.test(L.name)) L.err = 'Bitte einen Namen mit 2–16 Buchstaben 🙂';
-    else if (d.go === 'newcode' && profiles().some(p => p.name.toLowerCase() === L.name.toLowerCase())) L.err = 'Diesen Namen gibt es hier schon';
     else { L.screen = d.go; L.code = ''; }
   } else if (d.c) { codeKey(d.c); return; }
   renderLogin();
@@ -1295,39 +1282,16 @@ async function codeDone() {
 }
 function loginErr(msg) { L.err = msg; L.code = ''; renderLogin(); }
 async function doRegister(name, avatar, code) {
-  if (API) {
-    try { await api('register', { name, code, avatar }); }
-    catch (e) { L.screen = 'new'; return loginErr(e.status === 409 ? 'Den Namen hat schon jemand – nimm einen anderen' : 'Keine Verbindung zum Server 📡'); }
-  }
-  rememberProfile(name, avatar, await codeHash(name, code));
+  try { await api('register', { name, code, avatar }); }
+  catch (e) { L.screen = 'new'; return loginErr(e.status === 409 ? 'Den Namen hat schon jemand – nimm einen anderen' : 'Keine Verbindung zum Server 📡'); }
   startGame(name, avatar, code, null);
 }
 async function doLogin(name, code) {
-  const h = await codeHash(name, code), lp = profiles().find(p => p.name.toLowerCase() === name.toLowerCase());
-  let save = null, avatar = lp ? lp.avatar : '🦊', localOnly = false;
-  if (API) {
-    try { const r = await api('login', { name, code }); save = r.save; avatar = r.avatar || avatar; }
-    catch (e) {
-      const localOk = lp && lp.h === h;
-      if (e.status === 429) return loginErr('Zu viele Versuche – warte 15 Minuten ⏳');
-      if (e.status === 401 && !localOk) return loginErr('Falscher Code 🙈');
-      if (!localOk) return loginErr('Keine Verbindung zum Server 📡');
-      // Konto gibt es nur auf diesem Gerät (offline oder vor der Cloud angelegt) → jetzt in die Cloud hochladen
-      if (e.status === 401 && !await migrate(name, code, lp.avatar)) localOnly = true;
-    }
-  } else if (!lp || lp.h !== h) return loginErr('Falscher Code 🙈');
-  const local = loadLocal(name);
-  if (local && lp && lp.h === h && (!save || local.time > save.time)) save = local;
-  rememberProfile(name, avatar, h);
-  startGame(name, avatar, localOnly ? null : code, save);
-  if (localOnly) toast('📡 Name ist in der Cloud schon vergeben – Spielstand bleibt nur auf diesem Gerät', 'bad');
-}
-async function migrate(name, code, avatar) {
-  try { await api('register', { name, code, avatar }); return true; }
-  catch (e) { return false; } // 409: Name in der Cloud schon von jemand anderem belegt, sonst offline
+  try { const r = await api('login', { name, code }); startGame(name, r.avatar, code, r.save); }
+  catch (e) { loginErr({ 401: 'Falscher Name oder Code 🙈', 429: 'Zu viele Versuche – warte 15 Minuten ⏳' }[e.status] || 'Keine Verbindung zum Server 📡'); }
 }
 function startGame(name, avatar, code, save) {
-  cred = code ? { name, code } : null; // null = nur lokal speichern
+  cred = { name, code };
   S = save && save.v === 1 ? save : freshState(name, avatar);
   S.name = name; S.avatar = avatar || S.avatar;
   P = { dir: [0, 1], swing: 0 }; resetP(S.p.x, S.p.y);
@@ -1336,8 +1300,7 @@ function startGame(name, avatar, code, save) {
   $('#login').hidden = true; $('#hud').hidden = false;
   renderBar(); renderQuest(); sfx('build');
   toast(save ? `Willkommen zurück, ${avatar} ${esc(name)}!` : `Grüezi ${avatar} ${esc(name)}! Folge den Aufgaben oben links 🎯`, 'good');
-  if (!save) saveLocal();
-  saveCloud(); // Cloud sofort auf den neuesten Stand (z.B. lokaler Stand neuer als Cloud)
+  if (!save) saveCloud();
 }
 
 /* ---------- Start ---------- */
@@ -1385,8 +1348,9 @@ function boot() {
     else if (t.dataset.build) { buildMode = t.dataset.build; closeModal(); toast(buildMode === 'abriss' ? '🧹 Klick auf etwas Gebautes' : `🏗️ Klick auf einen Platz für: ${bdef(buildMode).n}`); }
   });
   $('#login').addEventListener('click', loginClick);
-  addEventListener('pagehide', () => { saveLocal(); saveCloud(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { saveLocal(); saveCloud(true); } });
+  addEventListener('pagehide', () => saveCloud(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveCloud(true); });
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('lm_')) localStorage.removeItem(k); } catch (e) { /* alte Geräte-Konten weg */ }
   renderLogin();
   let last = performance.now();
   (function loop(t) {

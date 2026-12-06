@@ -38,7 +38,7 @@ gh repo create lorenzminen --public --source . --push
 gh api -X POST repos/{owner}/lorenzminen/pages -f "source[branch]=main" -f "source[path]=/"
 ```
 Danach läuft es unter `https://DEINNAME.github.io/lorenzminen/`.
-Ohne Schritt 2 werden Spielstände nur im jeweiligen Browser gespeichert (Profil-Liste pro Gerät).
+Ohne Schritt 2 kann man sich nicht anmelden: Konten und Spielstände gibt es nur in der Cloud.
 
 ### 2. Konten & Spielstände in der Cloud (Cloudflare Worker + KV, Gratis-Plan reicht)
 ```sh
@@ -56,7 +56,6 @@ Alternativ kann das Spiel selbst auch auf Cloudflare Pages laufen: `npx wrangler
 ## Sicherheit (bewusst einfach gehalten)
 - Der Code besteht aus 4 von 9 Bildern (6561 Möglichkeiten). Das ist ein Kinder-Schloss, kein Tresor:
   der Server speichert nur einen PBKDF2-Hash und sperrt nach 8 Fehlversuchen 15 Minuten.
-- Lokal (ohne Worker) liegt der Spielstand lesbar im `localStorage` – der Code trennt nur Geschwister am selben Gerät.
 - Keine E-Mail, keine echten Namen nötig.
 
 ## Test
