@@ -26,6 +26,8 @@ for (const reg of [0, 1, 2]) for (const bomb of [false, true]) {
 }
 const hole = g.genHole(g.mineMix(0, false, r), r);
 const ores = hole.c.filter(c => g.RAW[c]).length;
+let lehm = 0; for (let k = 0; k < 50; k++) lehm += g.genHole(g.mineMix(1, false, r), r).c.filter(c => c === 'lehm').length;
+assert(lehm > 150, 'Erdloch liefert viel Lehm');
 assert(ores === 9 && hole.c[g.mi(2, 1)] === 'L' && !hole.c.includes('P'), 'Erdloch: Leiter, 9 Rohstoffe, keine Pumpe');
 assert.deepEqual(g.missing({ stuhl: 1 }, {}), { holz: 1, eisen: 1 });
 assert.deepEqual(g.missing({ stuhl: 1 }, { bretter: 2, eisen: 1 }), {});

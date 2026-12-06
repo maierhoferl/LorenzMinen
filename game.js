@@ -295,6 +295,7 @@ function genMine(mix, wet, r, bomb) {
 // Erdloch in der Wiese: winzige Grube (4×3) ohne Pumpe, wächst nach HOLE_LIFE Sekunden wieder zu
 const HOLE_LIFE = 180;
 function genHole(mix, r) {
+  mix = Object.assign({}, mix, { lehm: (mix.lehm || 0) + 100 }); // Wiesenboden: gut die Hälfte ist Lehm
   const N = MW * MH, c = new Array(N).fill('#'), hp = new Array(N).fill(0), rev = new Array(N).fill(0), w = new Array(N).fill(0);
   for (let y = 1; y <= 3; y++) for (let x = 1; x <= 4; x++) { const i = mi(x, y); c[i] = y === 1 && x <= 3 ? '.' : pickW(mix, r); hp[i] = RAW[c[i]] ? RAW[c[i]].hp : 0; }
   c[mi(2, 1)] = 'L';
