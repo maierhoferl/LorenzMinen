@@ -1,5 +1,5 @@
 // LorenzMinen – Cloudflare Worker: Kinder-Konten (Name + 4-Bilder-Code) und Spielstände in KV.
-// POST /register {name, code, avatar}  ·  POST /login {name, code}  ·  POST /save {name, code, save}
+// POST /users {} → [{name, avatar}]  ·  POST /register {name, code, avatar}  ·  POST /login {name, code}  ·  POST /save {name, code, save}
 const enc = new TextEncoder();
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 
@@ -28,6 +28,10 @@ export default {
     const action = new URL(req.url).pathname.replace(/^\/+|\/+$/g, '');
     let body;
     try { body = await req.json(); } catch { return json({ error: 'kein JSON' }, 400); }
+    if (action === 'users') { // ponytail: max. 1000 Konten (eine KV-Seite), cursor-Schleife wenn je mehr
+      const { keys } = await env.KV.list({ prefix: 'user:' });
+      return json(await Promise.all(keys.map(async k => k.metadata || (({ name, avatar }) => ({ name, avatar }))(await env.KV.get(k.name, 'json')))));
+    }
     const name = String(body.name || '').trim(), code = String(body.code || '');
     if (!/^[\p{L}\p{N} _-]{2,16}$/u.test(name) || !/^[1-9]{4}$/.test(code)) return json({ error: 'ungültig' }, 400);
     const key = 'user:' + name.toLowerCase(), failKey = 'fail:' + name.toLowerCase();
@@ -35,7 +39,8 @@ export default {
     if (action === 'register') {
       if (await env.KV.get(key)) return json({ error: 'vergeben' }, 409);
       const salt = crypto.randomUUID();
-      await env.KV.put(key, JSON.stringify({ name, avatar: String(body.avatar || '🦊').slice(0, 8), salt, hash: await hashCode(code, salt), save: null }));
+      const avatar = String(body.avatar || '🦊').slice(0, 8);
+      await env.KV.put(key, JSON.stringify({ name, avatar, salt, hash: await hashCode(code, salt), save: null }), { metadata: { name, avatar } });
       return json({ ok: true });
     }
 
@@ -54,7 +59,7 @@ export default {
       const s = JSON.stringify(body.save ?? null);
       if (s.length > 2_000_000) return json({ error: 'zu gross' }, 413);
       user.save = body.save ?? null;
-      await env.KV.put(key, JSON.stringify(user));
+      await env.KV.put(key, JSON.stringify(user), { metadata: { name: user.name, avatar: user.avatar } });
       return json({ ok: true });
     }
     return json({ error: 'unbekannt' }, 404);
