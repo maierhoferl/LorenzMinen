@@ -30,6 +30,9 @@ assert(ores === 9 && hole.c[g.mi(2, 1)] === 'L' && !hole.c.includes('P'), 'Erdlo
 assert.deepEqual(g.missing({ stuhl: 1 }, {}), { holz: 1, eisen: 1 });
 assert.deepEqual(g.missing({ stuhl: 1 }, { bretter: 2, eisen: 1 }), {});
 for (const b of Object.values(g.BUILD)) for (const id in b.cost) assert(g.RAW[id] || g.PROD[id], 'Baukosten bekannt: ' + id);
+for (const d of Object.values(g.DECO)) for (const id in d.cost) assert(g.RAW[id] || g.PROD[id], 'Möbelkosten bekannt: ' + id);
+for (const [t, [rw, rh]] of Object.entries(g.ROOM)) { assert(g.BUILD[t] && rw + 2 <= g.MW && rh + 2 <= g.MH, 'Raum passt: ' + t); const rm = g.genRoom(rw, rh); assert.equal(rm.c[g.mi(2, 1)], 'L'); assert.equal(rm.c.filter(c => c === '.').length, rw * rh - 1, 'Raum hat Boden'); }
+for (const b of Object.values(g.BUILD)) if (b.blk) assert(/^#[0-9a-f]{6}$/i.test(b.blk), 'Blockfarbe #rrggbb (für shade)');
 for (const p of Object.values(g.PROD)) for (const id in p.in) assert(g.RAW[id] || g.PROD[id], 'Rezept bekannt: ' + id);
 
 // Karte zum Anschauen

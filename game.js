@@ -111,12 +111,40 @@ const BUILD = {
   bahnhof: { n: 'Bahnhof', e: '🚉', cost: { eisen: 12, schrauben: 10, glas: 4, uhr: 1 } },
   kapelle: { n: 'Hochzeitskapelle', e: '💒', cost: { steinblock: 6, glas: 4, ring: 2, glocke: 1 } },
   schloss: { n: 'Schloss', e: '🏰', cost: { steinblock: 12, ziegel: 10, glas: 6, krone: 1, feuerwerk: 2 } },
+  // Selbst-Bau: einzelne Blöcke, daraus baut man eigene Häuser, Türme, Mauern … (blk = Farbe, p = Muster)
+  holzwand:  { n: 'Holzwand',    blk: '#c8904a', p: 'plank', cost: { bretter: 1 } },
+  mauer:     { n: 'Steinmauer',  blk: '#a5a5a5', p: 'brick', cost: { steinblock: 1 } },
+  ziegelw:   { n: 'Ziegelmauer', blk: '#c0553a', p: 'brick', cost: { ziegel: 1 } },
+  fenster:   { n: 'Fenster',     blk: '#a8dcf5', p: 'glass', cost: { glas: 1 } },
+  dach:      { n: 'Dach',        blk: '#b8322a', p: 'roof',  cost: { ziegel: 1, bretter: 1 } },
+  goldblock: { n: 'Goldblock',   blk: '#ffcc33', p: 'glass', cost: { muenzen: 2 } },
+  tuer:      { n: 'Tür',         blk: '#8a5a32', p: 'door',  cost: { bretter: 2, schrauben: 1 }, walk: 1 },
+  boden:     { n: 'Holzboden',   blk: '#d39a55', p: 'plank', cost: { bretter: 1 }, walk: 1 },
+  teppich:   { n: 'Teppich',     blk: '#e63946', p: 'rug',   cost: { lehm: 1, salz: 1 }, walk: 1 },
 };
+// Häuser, in die man hineingehen kann: Innenraum Breite × Höhe
+const ROOM = { huette: [5, 3], haus: [8, 5], laden: [8, 5], schule: [10, 6], chalet: [9, 6], hotel: [12, 7], kirche: [10, 7], kapelle: [8, 6], bahnhof: [12, 6], schloss: [18, 12] };
+// Einrichtung für drinnen (Tisch hat kein Emoji → Sprite aus der Presse)
+const DECO = {
+  stuhl:   { n: 'Stuhl',       e: '🪑', cost: { stuhl: 1 } },
+  tisch:   { n: 'Tisch',               cost: { tisch: 1 } },
+  regal:   { n: 'Bücherregal', e: '📚', cost: { bretter: 3, schrauben: 2 } },
+  bett:    { n: 'Bett',        e: '🛏️', cost: { bretter: 4, lehm: 2 } },
+  sofa:    { n: 'Sofa',        e: '🛋️', cost: { bretter: 3, lehm: 3 } },
+  pflanze: { n: 'Topfpflanze', e: '🪴', cost: { ton: 1, holz: 1 } },
+  bild:    { n: 'Bild',        e: '🖼️', cost: { bretter: 1, glas: 1 } },
+  laterne: { n: 'Laterne',     e: '🏮', cost: { lampe: 1 } },
+  wanduhr: { n: 'Wanduhr',     e: '🕰️', cost: { uhr: 1 } },
+  wanne:   { n: 'Badewanne',   e: '🛁', cost: { steinblock: 2, draht: 2 } },
+  klavier: { n: 'Klavier',     e: '🎹', cost: { bretter: 4, draht: 3 } },
+};
+const bdef = id => BUILD[id] || DECO[id];
+const inRoom = () => S.p.scene === 'mine' && !!curMine().room;
 const tot = id => (S.totals[id] || 0);
 const built = t => (S.built[t] || 0) > 0;
 const QUESTS = [
   { t: 'Stell dich vor einen Baum 🌲 und drück E. Sammle 6 Holz!', ok: () => tot('holz') >= 6 },
-  { t: 'Grabe eine Mine: drück 5× E vor einem grauen Berg ⛰️ (oder Q für eine 💣)', ok: () => Object.keys(S.mines).length >= 1 },
+  { t: 'Grabe eine Mine: drück 5× E vor einem grauen Berg ⛰️ (oder Q für eine 💣)', ok: () => Object.values(S.mines).some(m => !m.room) },
   { t: 'Stell dich auf die Mine, spring mit der Leertaste hinein und hacke 5 Gestein', ok: () => tot('gestein') >= 5 },
   { t: 'Finde 3 Eisen in der Mine', ok: () => tot('eisen') >= 3 },
   { t: 'Geh zur Presse 🏭, drück E und presse Bretter und Schrauben', ok: () => tot('bretter') >= 1 && tot('schrauben') >= 1 },
@@ -273,6 +301,13 @@ function genHole(mix, r) {
   const m = { c, hp, rev, w };
   for (let i = 0; i < N; i++) if (open(m.c[i])) revealAround(m, i);
   return m;
+}
+// Innenraum: Wände '#', Boden '.', Tür 'L' (Ausgang), ausserhalb ' '; Möbel = DECO-Id
+function genRoom(rw, rh) {
+  const N = MW * MH, c = new Array(N).fill(' ');
+  for (let y = 0; y <= rh + 1; y++) for (let x = 0; x <= rw + 1; x++) c[mi(x, y)] = x === 0 || y === 0 || x === rw + 1 || y === rh + 1 ? '#' : '.';
+  c[mi(2, 1)] = 'L';
+  return { c, hp: new Array(N).fill(0), rev: new Array(N).fill(1), w: new Array(N).fill(0) };
 }
 const open = c => c === '.' || c === 'L' || c === 'P';
 function revealAround(m, i) {
@@ -532,25 +567,35 @@ function jump() {
     const here = objAt(S.p.x, S.p.y), front = objAt(fx, fy);
     if (here && here.k === 'mine') return enterMine(here.id);
     if (front && front.k === 'mine') { P.dir = [fx - S.p.x, fy - S.p.y]; return enterMine(front.id); }
+    if (front && front.k === 'b' && ROOM[front.t]) return enterHouse(idx(fx, fy));
   } else if (curMine().c[mi(S.p.x, S.p.y)] === 'L') return exitMine();
   const lx = S.p.x + P.dir[0] * 2, ly = S.p.y + P.dir[1] * 2;
   if ((walkable(fx, fy) || low(fx, fy)) && walkable(lx, ly)) { startAnim(lx, ly, 0.45, true); sfx('jump'); }
   else if (walkable(fx, fy)) { startAnim(fx, fy, 0.35, true); sfx('jump'); }
   else { startAnim(S.p.x, S.p.y, 0.3, true); sfx('jump'); }
 }
+function enterHouse(i) {
+  const o = S.objs[i];
+  if (o.room == null || !S.mines[o.room]) {
+    const id = S.nextMine++, [rw, rh] = ROOM[o.t];
+    S.mines[id] = Object.assign({ id, x: i % W, y: (i / W) | 0, room: true, name: BUILD[o.t].n, lastT: S.time }, genRoom(rw, rh));
+    o.room = id;
+  }
+  enterMine(o.room);
+}
 function enterMine(id) {
   const m = S.mines[id];
   S.p.wx = m.x; S.p.wy = m.y; S.p.scene = 'mine'; S.p.mine = id;
   if (m.wet) { const n = Math.min(80, Math.floor((S.time - (m.lastT || S.time)) / WATER_DT)); for (let k = 0; k < n; k++) flood(m); }
   parts = []; resetP(2, 1); P.dir = [0, 1]; sfx('jump');
-  toast(`⛏️ ${esc(m.name)}${m.wet ? ' – 💧 hier rinnt Wasser rein!' : ''}`);
+  toast(m.room ? `🏠 Willkommen in deinem ${esc(m.name)}! Drück B zum Einrichten 🛋️` : `⛏️ ${esc(m.name)}${m.wet ? ' – 💧 hier rinnt Wasser rein!' : ''}`);
 }
 function exitMine() {
   const m = curMine(); m.lastT = S.time;
   S.p.scene = 'world';
   const below = walkable(m.x, m.y + 1);
   resetP(m.x, below ? m.y + 1 : m.y); P.dir = [0, 1]; parts = []; sfx('jump');
-  if (!m.c.some(c => RAW[c] || BOOM[c])) toast('Diese Mine ist leer! Grab eine neue ⛏️');
+  if (!m.room && !m.c.some(c => RAW[c] || BOOM[c])) toast('Diese Mine ist leer! Grab eine neue ⛏️');
 }
 function resetP(x, y) { S.p.x = x; S.p.y = y; Object.assign(P, { fx: x, fy: y, tx: x, ty: y, rx: x, ry: y, t: 0, dur: 0, jump: false, jh: 0 }); }
 
@@ -586,6 +631,7 @@ function actWorld(x, y) {
       case 'mine': floatText(cx, cy - .5, 'Leertaste = reinspringen!'); return;
       case 'b':
         if (o.t === 'presse') return openPress(i);
+        if (ROOM[o.t]) return enterHouse(i);
         hearts(cx, cy - .8); sfx('pop'); return;
     }
   }
@@ -606,6 +652,7 @@ function actWorld(x, y) {
 function actMine(x, y) {
   const m = curMine(), j = mi(x, y), c = m.c[j], cx = x + .5, cy = y + .5;
   if (c === 'P') return pump(m);
+  if (DECO[c]) { hearts(cx, cy - .6); sfx('pop'); return; }
   if (inWater()) { floatText(S.p.x + .5, S.p.y, 'Zu nass! 💦'); toast('💦 Zu nass zum Hacken! Geh zur Pumpe ⛽ und drück E.'); return; }
   if (RAW[c] || BOOM[c]) {
     m.hp[j]--; chips(cx, cy, ITEM[c].c, 6); chips(cx, cy, '#6e4c33', 3); sfx('hit'); shake = .1;
@@ -648,6 +695,7 @@ function placeBomb() {
     if (!inMap(x, y) || !inside[i] || S.objs[i] || ![T.GRASS, T.MOUNT, T.SNOW].includes(terrain[i])) return toast('Hier geht das nicht – such freies Gras oder einen Berg');
     bombs.push({ scene: 'world', x, y, t: 2 });
   } else {
+ if (inRoom()) return toast('Keine Bomben im Haus! 🏠');
     const c = curMine().c[mi(x, y)];
     if (c === '#' || c === 'S' || c === 'L' || c === 'P') return toast('Die Bombe braucht Platz vor dir');
     bombs.push({ scene: S.p.mine, x, y, t: 1.6 });
@@ -705,12 +753,20 @@ function doPress(id, times) {
 
 /* ---------- Bauen ---------- */
 function openBuild() {
+  const card = ([id, b]) => { const ok = canAfford(b.cost); return `<div class="bld ${ok ? 'ok' : 'no'}" data-build="${ok ? id : ''}">${b.blk ? `<span class="e"><i class="blk" style="background:${b.blk}"></i></span>` : `<span class="e">${b.e || b.ic}</span>`}<b>${b.n}</b>${b.walk && b.blk ? ' <small>(begehbar)</small>' : ''}<br>${costHTML(b.cost)}</div>`; };
+  if (inRoom()) return openModal('build', () => `<h2>🛋️ Einrichten</h2><p class="sub">Wähle ein Möbelstück und klicke auf einen Platz im Raum.</p><div class="builds">` +
+    Object.entries(DECO).map(([id, d]) => { const ok = canAfford(d.cost); return `<div class="bld ${ok ? 'ok' : 'no'}" data-build="${ok ? id : ''}"><span class="e">${d.e || ico(id)}</span><b>${d.n}</b><br>${costHTML(d.cost)}</div>`; }).join('') +
+    `<div class="bld ok" data-build="abriss"><span class="e">🧹</span><b>Wegräumen</b><br><small>Du bekommst alles zurück</small></div></div>`);
   if (S.p.scene !== 'world') return toast('Bauen kannst du nur draussen ☀️');
+  const all = Object.entries(BUILD);
   openModal('build', () => `<h2>🏗️ Bauen</h2><p class="sub">Wähle etwas aus und klicke dann auf einen Platz im Land (oder drück E vor einem Feld).</p><div class="builds">` +
-    Object.entries(BUILD).map(([id, b]) => { const ok = canAfford(b.cost); return `<div class="bld ${ok ? 'ok' : 'no'}" data-build="${ok ? id : ''}"><span class="e">${b.e || b.ic}</span><b>${b.n}</b><br>${costHTML(b.cost)}</div>`; }).join('') +
-    `<div class="bld ok" data-build="abriss"><span class="e">🧹</span><b>Abreissen</b><br><small>Du bekommst alles zurück</small></div></div>`);
+    all.filter(([, b]) => !b.blk).map(card).join('') +
+    `<div class="bld ok" data-build="abriss"><span class="e">🧹</span><b>Abreissen</b><br><small>Du bekommst alles zurück</small></div></div>` +
+    `<h2>🧱 Selbst-Bau</h2><p class="sub">Bau dein eigenes Haus Block für Block! Maus gedrückt halten und ziehen = viele Blöcke auf einmal. Türen, Böden und Teppiche kann man betreten.</p><div class="builds">` +
+    all.filter(([, b]) => b.blk).map(card).join('') + '</div>');
 }
 function canPlace(type, x, y) {
+  if (inRoom()) return x >= 0 && y >= 0 && x < MW && y < MH && curMine().c[mi(x, y)] === '.' && !(x === S.p.x && y === S.p.y);
   if (!inMap(x, y)) return false;
   const i = idx(x, y), t = terrain[i], b = BUILD[type];
   if (!inside[i] || S.objs[i]) return false;
@@ -719,7 +775,22 @@ function canPlace(type, x, y) {
   if (b.on === 'land') return t === T.GRASS || t === T.MOUNT || t === T.SNOW;
   return t === T.GRASS;
 }
+function placeRoom(x, y) {
+  const m = curMine(), j = x >= 0 && y >= 0 && x < MW && y < MH ? mi(x, y) : -1, c = j < 0 ? '' : m.c[j];
+  if (buildMode === 'abriss') {
+    if (!DECO[c]) return toast('Hier steht kein Möbelstück');
+    m.c[j] = '.'; for (const id in DECO[c].cost) gain(id, DECO[c].cost[id]);
+    chips(x + .5, y + .5, '#c8904a', 12); sfx('bonk'); return;
+  }
+  const d = DECO[buildMode];
+  if (!canAfford(d.cost)) { toast('Dafür hast du nicht genug 😕'); buildMode = null; return; }
+  if (!canPlace(buildMode, x, y)) { sfx('bonk'); return toast('Da ist kein freier Platz'); }
+  spend(d.cost); m.c[j] = buildMode;
+  confetti(x + .5, y + .5, 20); sfx('build');
+  if (!canAfford(d.cost)) buildMode = null;
+}
 function placeAt(x, y) {
+  if (inRoom()) return placeRoom(x, y);
   if (!inMap(x, y)) return;
   const i = idx(x, y);
   if (buildMode === 'abriss') {
@@ -727,6 +798,7 @@ function placeAt(x, y) {
     if (!o || (o.k !== 'b' && o.k !== 'sapling')) return toast('Hier ist nichts zum Abreissen');
     if (o.k === 'sapling') { delete S.objs[i]; gain('holz', 1, x + .5, y); return; }
     if (o.t === 'presse' && Object.values(S.objs).filter(q => q.k === 'b' && q.t === 'presse').length <= 1) return toast('Die letzte Presse bleibt stehen! 🏭');
+    if (o.room != null && S.mines[o.room]) { for (const c of S.mines[o.room].c) if (DECO[c]) for (const id in DECO[c].cost) gain(id, DECO[c].cost[id]); delete S.mines[o.room]; }
     delete S.objs[i]; S.built[o.t] = Math.max(0, (S.built[o.t] || 0) - 1);
     for (const id in BUILD[o.t].cost) gain(id, BUILD[o.t].cost[id]);
     chips(x + .5, y + .5, '#c8904a', 12); sfx('bonk'); return;
@@ -817,7 +889,7 @@ function tick1() {
 }
 function hintText() {
   if (modalOpen()) return '';
-  if (buildMode) return buildMode === 'abriss' ? '🧹 Klick auf ein Gebäude zum Abreissen – Esc = fertig' : `🏗️ ${BUILD[buildMode].n}: Klick auf einen Platz (oder E) – Esc = fertig`;
+  if (buildMode) return buildMode === 'abriss' ? '🧹 Klick auf ein Gebäude zum Abreissen – Esc = fertig' : `🏗️ ${bdef(buildMode).n}: Klick auf einen Platz (oder E) – Esc = fertig`;
   const [x, y] = facing();
   if (S.p.scene === 'world') {
     const here = objAt(S.p.x, S.p.y);
@@ -825,7 +897,7 @@ function hintText() {
     if (cows.some(c => Math.round(c.x) === x && Math.round(c.y) === y)) return 'E: Kuh streicheln 🐄';
     const o = objAt(x, y);
     if (o) return { tree: 'E: Baum fällen 🪓', rock: 'E: Felsen zerhacken · Leertaste: drüberspringen', mine: 'Leertaste: in die Mine springen!', sapling: '🌱 Der Baum wächst noch …', stump: 'Baumstumpf – hier wächst bald ein Baum',
-      b: o.t === 'presse' ? 'E: Presse benutzen 🏭' : `😍 ${BUILD[o.t] ? BUILD[o.t].n : ''}` }[o.k] || '';
+      b: o.t === 'presse' ? 'E: Presse benutzen 🏭' : ROOM[o.t] ? `E: in ${BUILD[o.t].n} hineingehen 🚪` : `😍 ${BUILD[o.t] ? BUILD[o.t].n : ''}` }[o.k] || '';
     const t = inMap(x, y) ? terrain[idx(x, y)] : T.OUT;
     if (t === T.MOUNT || t === T.SNOW) return 'E: Mine in den Berg graben ⛏️ (5×)';
     if (t === T.RIVER) return 'Leertaste: über den Fluss springen 🦘';
@@ -833,6 +905,7 @@ function hintText() {
     return '';
   }
   const m = curMine(), c = m.c[mi(S.p.x, S.p.y)], f = m.c[mi(x, y)];
+  if (m.room) return c === 'L' ? '🚪 Leertaste: raus aus dem Haus' : DECO[f] ? `😍 ${DECO[f].n}` : 'B: einrichten 🛋️';
   if (c === 'L') return '⬆️ Leertaste: raus aus der Mine';
   if (f === 'P') return '⛽ E: Wasser abpumpen';
   if (inWater()) return '💦 Zu nass! Geh zur Pumpe ⛽ und drück E';
@@ -914,6 +987,7 @@ function drawObj(o, x, y, sx, sy, ts, tm, det) {
     }
     case 'b': {
       const b = BUILD[o.t];
+      if (b.blk) return drawBlock(b, sx, sy, ts);
       if (b.e) { shadow(.4); drawE(b.e, cx, by, ts * (o.t === 'garten' ? .9 : 1.3), o.t === 'garten' ? Math.sin(tm * 2 + x) * .06 : 0);
         if (det && ['huette', 'haus', 'chalet', 'hotel', 'schloss'].includes(o.t) && Math.random() < .01) part({ t: 'circ', x: x + .7, y: y - .2, vx: .3, vy: -.6, col: 'rgba(230,230,230,.7)', s: .1, life: 2, grow: 1 });
         return; }
@@ -933,6 +1007,22 @@ function drawObj(o, x, y, sx, sy, ts, tm, det) {
       }
     }
   }
+}
+// Selbst-Bau-Block: begehbar = flach, sonst Würfel mit dunkler Vorderseite
+function shade(hex, k) { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) * k | 0},${(n >> 8 & 255) * k | 0},${(n & 255) * k | 0})`; }
+function drawBlock(b, sx, sy, ts) {
+  const lw = Math.max(1, ts * .03), top = b.walk ? sy : sy - ts * .3, h = b.walk ? ts : ts * .95;
+  if (!b.walk) { ctx.fillStyle = shade(b.blk, .65); ctx.fillRect(sx, sy + ts * .65, ts, ts * .35); }
+  ctx.fillStyle = b.blk; ctx.fillRect(sx, top, ts, h);
+  ctx.strokeStyle = shade(b.blk, .7); ctx.lineWidth = lw; ctx.beginPath();
+  if (b.p === 'plank') for (let k = 1; k < 4; k++) { ctx.moveTo(sx, top + h * k / 4); ctx.lineTo(sx + ts, top + h * k / 4); }
+  if (b.p === 'brick') for (let k = 1; k < 4; k++) { const y = top + h * k / 4; ctx.moveTo(sx, y); ctx.lineTo(sx + ts, y); const o = k % 2 ? .25 : .75; ctx.moveTo(sx + ts * o, y - h / 4); ctx.lineTo(sx + ts * o, y); }
+  if (b.p === 'roof') for (let k = 0; k < 4; k++) { const x = sx + ts * k / 4; ctx.moveTo(x, top + h); ctx.lineTo(x + ts / 8, top); }
+  if (b.p === 'door') { ctx.rect(sx + ts * .15, top + ts * .08, ts * .7, h - ts * .16); }
+  if (b.p === 'rug') { ctx.rect(sx + ts * .12, top + ts * .12, ts * .76, h - ts * .24); }
+  ctx.stroke();
+  if (b.p === 'glass') { ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.moveTo(sx + ts * .15, top + h * .8); ctx.lineTo(sx + ts * .55, top + h * .15); ctx.lineTo(sx + ts * .7, top + h * .15); ctx.lineTo(sx + ts * .3, top + h * .8); ctx.fill(); }
+  if (b.p === 'door') { ctx.fillStyle = '#ffcc33'; ctx.beginPath(); ctx.arc(sx + ts * .7, top + h * .55, ts * .05, 0, 7); ctx.fill(); }
 }
 function label(txt, cx, cy, fs, col = '#2b2d42') {
   ctx.font = `700 ${fs}px Fredoka,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1017,7 +1107,7 @@ function renderWorld() {
     if (inMap(tx, ty)) {
       const ok = buildMode === 'abriss' ? !!S.objs[idx(tx, ty)] : canPlace(buildMode, tx, ty);
       ctx.fillStyle = ok ? 'rgba(82,196,90,.45)' : 'rgba(230,57,70,.45)'; rr(tx * ts - cx, ty * ts - cy, ts, ts, ts * .15); ctx.fill();
-      if (buildMode !== 'abriss') { ctx.globalAlpha = .7; const b = BUILD[buildMode]; drawE(b.e || b.ic, (tx + .5) * ts - cx, (ty + 1) * ts - cy, ts); ctx.globalAlpha = 1; }
+      if (buildMode !== 'abriss') { ctx.globalAlpha = .7; const b = BUILD[buildMode]; if (b.blk) drawBlock(b, tx * ts - cx, ty * ts - cy, ts); else drawE(b.e || b.ic, (tx + .5) * ts - cx, (ty + 1) * ts - cy, ts); ctx.globalAlpha = 1; }
     }
   }
 }
@@ -1028,6 +1118,7 @@ function renderMine() {
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
     const j = mi(x, y), c = m.c[j], sx = x * ts - cx, sy = y * ts - cy, h = hash2(x, y, m.id), s = ts + .7;
     if (sx > VW || sy > VH || sx < -ts || sy < -ts) continue;
+    if (m.room) { drawRoomCell(c, x, y, sx, sy, ts, s); continue; }
     if (c === '#' || c === 'S') {
       ctx.fillStyle = h < .5 ? '#4a3426' : '#45301f'; ctx.fillRect(sx, sy, s, s);
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.arc(sx + ts * hash2(x, y, 7), sy + ts * hash2(x, y, 8), ts * .1, 0, 7); ctx.fill();
@@ -1054,8 +1145,14 @@ function renderMine() {
     }
     if (m.w[j]) { ctx.fillStyle = 'rgba(56,150,230,.62)'; ctx.fillRect(sx, sy, s, s); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = ts * .04; ctx.beginPath(); ctx.arc(sx + ts * (.3 + h * .4), sy + ts * (.5 + .1 * Math.sin(tm * 3 + h * 9)), ts * .15, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
   }
-  if (!modalOpen()) drawFacing(ts, cx, cy);
+  if (!modalOpen() && !buildMode) drawFacing(ts, cx, cy);
+  if (m.room && buildMode) {
+    const [tx, ty] = screenToTile(mouse[0], mouse[1]);
+    const ok = buildMode === 'abriss' ? DECO[m.c[mi(tx, ty)]] : canPlace(buildMode, tx, ty);
+    if (tx >= 0 && ty >= 0 && tx < MW && ty < MH) { ctx.fillStyle = ok ? 'rgba(82,196,90,.45)' : 'rgba(230,57,70,.45)'; rr(tx * ts - cx, ty * ts - cy, ts, ts, ts * .15); ctx.fill(); }
+  }
   drawPlayer(ts, cx, cy);
+  if (m.room) return label('🏠 ' + m.name, VW / 2, VH - 64, 18, '#5a3e8a');
   drawBombs(ts, cx, cy, S.p.mine);
   drawParts(ts, cx, cy);
   // Grubenlampe: rund um den Spieler hell, sonst dunkel
@@ -1063,25 +1160,33 @@ function renderMine() {
   g.addColorStop(0, 'rgba(10,5,0,0)'); g.addColorStop(1, 'rgba(10,5,0,.82)'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
   label('⛏️ ' + m.name + (m.wet ? `  💧 ${m.w.reduce((a, b) => a + b, 0)}` : ''), VW / 2, VH - 64, 18, '#5a3e8a');
 }
+function drawRoomCell(c, x, y, sx, sy, ts, s) {
+  if (c === ' ') return;
+  if (c === '#') { ctx.fillStyle = y === 0 ? '#f3d9a4' : '#d8b878'; ctx.fillRect(sx, sy, s, s); ctx.fillStyle = 'rgba(160,100,45,.25)'; for (let k = 0; k < 3; k++) ctx.fillRect(sx + ts * (k / 3 + .12), sy, ts * .05, s); return; }
+  ctx.fillStyle = (x + y) % 2 ? '#c8904a' : '#bd8540'; ctx.fillRect(sx, sy, s, s);
+  ctx.strokeStyle = 'rgba(110,70,30,.35)'; ctx.lineWidth = Math.max(1, ts * .02); ctx.beginPath(); ctx.moveTo(sx, sy + ts / 2); ctx.lineTo(sx + ts, sy + ts / 2); ctx.stroke();
+  if (c === 'L') drawE('🚪', sx + ts / 2, sy + ts * .9, ts * .85);
+  else if (DECO[c]) { if (DECO[c].e) drawE(DECO[c].e, sx + ts / 2, sy + ts * .95, ts * .9); else ctx.drawImage(itemIcon(c), sx + ts * .1, sy + ts * .1, ts * .8, ts * .8); }
+}
 const screenToTile = (mx, my) => [Math.floor((mx + lastCam[0]) / lastCam[2]), Math.floor((my + lastCam[1]) / lastCam[2])];
 
 /* ---------- Analyse-Cockpit ---------- */
 function bottlenecks() {
-  const targets = [...Object.entries(BUILD).filter(([id]) => id !== 'weg' && id !== 'baum').map(([, b]) => [b.n, b.cost]), ...Object.values(PROD).map(p => [p.n, p.in])];
+  const targets = [...Object.entries(BUILD).filter(([id, b]) => id !== 'weg' && id !== 'baum' && !b.blk).map(([, b]) => [b.n, b.cost]), ...Object.values(PROD).map(p => [p.n, p.in])];
   const agg = {};
   for (const [n, cost] of targets) { const miss = missing(cost, S.inv); for (const id in miss) { const a = agg[id] || (agg[id] = { n: 0, for: [] }); a.n++; a.for.push(n); } }
   return Object.entries(agg).sort((a, b) => b[1].n - a[1].n).slice(0, 6);
 }
 function whereFind(id) {
   if (id === 'holz') return 'Bäume fällen 🌲';
-  const ms = Object.values(S.mines).filter(m => !m.hole && m.mix[id] && m.c.includes(id)).sort((a, b) => b.mix[id] - a.mix[id]);
+  const ms = Object.values(S.mines).filter(m => !m.hole && !m.room && m.mix[id] && m.c.includes(id)).sort((a, b) => b.mix[id] - a.mix[id]);
   if (ms.length) return 'Gibt es in: ' + ms.slice(0, 3).map(m => `${esc(m.name)} (${m.mix[id]}%)`).join(', ');
   const regs = id === 'eisen' || id === 'gestein' ? ['überall'] : REG.filter((r, i) => POOLS[i][id]);
   return `Noch in keiner deiner Minen. Grab eine neue Mine – oft im <b>${regs.join(' oder ')}</b>`;
 }
 function cockpitHTML() {
   const rate = {}; for (const [, id, n] of log) rate[id] = (rate[id] || 0) + n / 5;
-  const nb = Object.values(S.built).reduce((a, b) => a + b, 0), ms = Object.values(S.mines).filter(m => !m.hole), all = Object.values(S.totals).reduce((a, b) => a + b, 0);
+  const nb = Object.values(S.built).reduce((a, b) => a + b, 0), ms = Object.values(S.mines).filter(m => !m.hole && !m.room), all = Object.values(S.totals).reduce((a, b) => a + b, 0);
   let h = `<h2>📊 Analyse-Cockpit</h2><div class="kpis">
     <div class="kpi"><b>${S.done}/${QUESTS.length}</b>Aufgaben</div><div class="kpi"><b>${nb}</b>Gebäude</div>
     <div class="kpi"><b>${ms.length}</b>Minen</div><div class="kpi"><b>${all}</b>Sachen gesammelt</div>
@@ -1241,7 +1346,12 @@ function boot() {
   });
   addEventListener('keyup', e => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
   addEventListener('blur', () => { keys.clear(); padDir = null; });
-  cv.addEventListener('pointermove', e => { mouse = [e.clientX, e.clientY]; });
+  cv.addEventListener('pointermove', e => {
+    mouse = [e.clientX, e.clientY];
+    if (!S || !e.buttons || !buildMode || inRoom() || !(buildMode === 'abriss' || BUILD[buildMode].blk)) return;
+    const [tx, ty] = screenToTile(e.clientX, e.clientY), i = inMap(tx, ty) && idx(tx, ty);
+    if (buildMode === 'abriss' ? S.objs[i] && S.objs[i].k === 'b' && BUILD[S.objs[i].t].blk : i !== false && canPlace(buildMode, tx, ty)) placeAt(tx, ty);
+  });
   cv.addEventListener('pointerdown', e => {
     if (!S) return;
     mouse = [e.clientX, e.clientY];
@@ -1261,7 +1371,7 @@ function boot() {
     const t = e.target.closest('[data-press],[data-press5],[data-build]'); if (!t) return;
     if (t.dataset.press) doPress(t.dataset.press, 1);
     else if (t.dataset.press5) doPress(t.dataset.press5, 5);
-    else if (t.dataset.build) { buildMode = t.dataset.build; closeModal(); toast(buildMode === 'abriss' ? '🧹 Klick auf etwas Gebautes' : `🏗️ Klick auf einen Platz für: ${BUILD[buildMode].n}`); }
+    else if (t.dataset.build) { buildMode = t.dataset.build; closeModal(); toast(buildMode === 'abriss' ? '🧹 Klick auf etwas Gebautes' : `🏗️ Klick auf einen Platz für: ${bdef(buildMode).n}`); }
   });
   $('#login').addEventListener('click', loginClick);
   addEventListener('pagehide', () => { saveLocal(); saveCloud(true); });
@@ -1276,5 +1386,5 @@ function boot() {
   })(last);
 }
 
-if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW };
+if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW, DECO, ROOM, genRoom };
 else boot();

@@ -21,6 +21,8 @@ Auf Tablets erscheint ein Steuerkreuz.
 ## Spielidee
 - Jede Mine hat eine eigene, feste Rohstoff-Mischung, abhängig von der Region (Jura: Salz, Ton, Lehm · Mittelland: Lehm, Ton, Kupfer, Nickel · Alpen: Bergkristall, Gold, Edelsteine). Bomben-Minen haben mehr Edelsteine.
 - In jeder Bomben-Mine steckt ein ♾️ **Bomben-Bonus**: wer ihn aushackt, hat ab dann unendlich viele Bomben.
+- 🧱 **Selbst-Bau** (im Bau-Menü unten): einzelne Blöcke – Holzwand, Stein-/Ziegelmauer, Fenster, Dach, Goldblock, Tür, Boden, Teppich – zu eigenen Häusern zusammensetzen. Maus halten + ziehen = viele Blöcke. Tür/Boden/Teppich sind begehbar.
+- 🏠 **Häuser betreten**: vor Hütte, Haus, Chalet, Hotel, Schloss … E oder Leertaste → drinnen mit B einrichten (Stuhl, Tisch, Regal, Bett, Sofa, Pflanze, Bild, Laterne, Wanduhr, Badewanne, Klavier). Abreissen gibt auch die Möbel zurück.
 - Wiese 3× hacken → kleines Erdloch mit ein paar Rohstoffen. Es wächst nach 3 Minuten wieder zu.
 - Minen nah an Flüssen laufen mit Wasser voll → an der Pumpe ⛽ abpumpen (nass kann man nicht hacken).
 - Bäume wachsen nach (Stumpf → Setzling → Baum) und breiten sich langsam aus.
