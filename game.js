@@ -519,11 +519,13 @@ function loadLocal(name) { try { return JSON.parse(localStorage.getItem(saveKey(
 let cloudWarned = false;
 async function saveCloud(keepalive = false) {
   if (!API || !S || !cred) return;
-  try { await api('save', { name: cred.name, code: cred.code, save: S }, keepalive); }
+  try { await api('save', { name: cred.name, code: cred.code, save: S }, keepalive); cloudWarned = false; }
   catch (e) { if (!cloudWarned) { cloudWarned = true; toast('📡 Cloud-Speichern ging nicht – im Browser ist alles gespeichert', 'bad'); } }
 }
 async function api(path, body, keepalive = false) {
-  const r = await fetch(API.replace(/\/$/, '') + '/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive });
+  const data = JSON.stringify(body);
+  // keepalive-Anfragen dürfen max. 64 KB haben, sonst schlägt fetch sofort fehl
+  const r = await fetch(API.replace(/\/$/, '') + '/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: data, keepalive: keepalive && data.length < 60000 });
   if (!r.ok) { const e = new Error('api ' + r.status); e.status = r.status; throw e; }
   return r.json();
 }
@@ -1302,22 +1304,30 @@ async function doRegister(name, avatar, code) {
 }
 async function doLogin(name, code) {
   const h = await codeHash(name, code), lp = profiles().find(p => p.name.toLowerCase() === name.toLowerCase());
-  let save = null, avatar = lp ? lp.avatar : '🦊';
+  let save = null, avatar = lp ? lp.avatar : '🦊', localOnly = false;
   if (API) {
     try { const r = await api('login', { name, code }); save = r.save; avatar = r.avatar || avatar; }
     catch (e) {
-      if (e.status === 401) return loginErr('Falscher Code 🙈');
+      const localOk = lp && lp.h === h;
       if (e.status === 429) return loginErr('Zu viele Versuche – warte 15 Minuten ⏳');
-      if (!lp || lp.h !== h) return loginErr('Keine Verbindung zum Server 📡');
+      if (e.status === 401 && !localOk) return loginErr('Falscher Code 🙈');
+      if (!localOk) return loginErr('Keine Verbindung zum Server 📡');
+      // Konto gibt es nur auf diesem Gerät (offline oder vor der Cloud angelegt) → jetzt in die Cloud hochladen
+      if (e.status === 401 && !await migrate(name, code, lp.avatar)) localOnly = true;
     }
   } else if (!lp || lp.h !== h) return loginErr('Falscher Code 🙈');
   const local = loadLocal(name);
   if (local && lp && lp.h === h && (!save || local.time > save.time)) save = local;
   rememberProfile(name, avatar, h);
-  startGame(name, avatar, code, save);
+  startGame(name, avatar, localOnly ? null : code, save);
+  if (localOnly) toast('📡 Name ist in der Cloud schon vergeben – Spielstand bleibt nur auf diesem Gerät', 'bad');
+}
+async function migrate(name, code, avatar) {
+  try { await api('register', { name, code, avatar }); return true; }
+  catch (e) { return false; } // 409: Name in der Cloud schon von jemand anderem belegt, sonst offline
 }
 function startGame(name, avatar, code, save) {
-  cred = { name, code };
+  cred = code ? { name, code } : null; // null = nur lokal speichern
   S = save && save.v === 1 ? save : freshState(name, avatar);
   S.name = name; S.avatar = avatar || S.avatar;
   P = { dir: [0, 1], swing: 0 }; resetP(S.p.x, S.p.y);
@@ -1327,6 +1337,7 @@ function startGame(name, avatar, code, save) {
   renderBar(); renderQuest(); sfx('build');
   toast(save ? `Willkommen zurück, ${avatar} ${esc(name)}!` : `Grüezi ${avatar} ${esc(name)}! Folge den Aufgaben oben links 🎯`, 'good');
   if (!save) saveLocal();
+  saveCloud(); // Cloud sofort auf den neuesten Stand (z.B. lokaler Stand neuer als Cloud)
 }
 
 /* ---------- Start ---------- */
@@ -1375,7 +1386,7 @@ function boot() {
   });
   $('#login').addEventListener('click', loginClick);
   addEventListener('pagehide', () => { saveLocal(); saveCloud(true); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveLocal(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { saveLocal(); saveCloud(true); } });
   renderLogin();
   let last = performance.now();
   (function loop(t) {
