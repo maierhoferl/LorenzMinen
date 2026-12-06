@@ -35,6 +35,8 @@ for (const [t, [rw, rh]] of Object.entries(g.ROOM)) { assert(g.BUILD[t] && rw + 
 for (const b of Object.values(g.BUILD)) if (b.blk) assert(/^#[0-9a-f]{6}$/i.test(b.blk), 'Blockfarbe #rrggbb (für shade)');
 for (const p of Object.values(g.PROD)) for (const id in p.in) assert(g.RAW[id] || g.PROD[id], 'Rezept bekannt: ' + id);
 
+assert.deepEqual(g.upCost('huette', 'haus'), { bretter: 2, ziegel: 6, glas: 2, stuhl: 1, tisch: 1 }, 'Ausbau kostet nur die Differenz');
+
 // Karte zum Anschauen
 const ch = { [T.OUT]: ' ', [T.LAKE]: '~', [T.RIVER]: '=', [T.GRASS]: '.', [T.MOUNT]: '^', [T.SNOW]: 'A' };
 let out = ''; for (let y = 0; y < H; y += 2) { for (let x = 0; x < W; x++) out += x === START.x && Math.abs(y - START.y) < 2 ? '@' : ch[terrain[idx(x, y)]]; out += '\n'; }

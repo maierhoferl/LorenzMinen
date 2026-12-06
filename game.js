@@ -753,17 +753,42 @@ function doPress(id, times) {
 
 /* ---------- Bauen ---------- */
 function openBuild() {
-  const card = ([id, b]) => { const ok = canAfford(b.cost); return `<div class="bld ${ok ? 'ok' : 'no'}" data-build="${ok ? id : ''}">${b.blk ? `<span class="e"><i class="blk" style="background:${b.blk}"></i></span>` : `<span class="e">${b.e || b.ic}</span>`}<b>${b.n}</b>${b.walk && b.blk ? ' <small>(begehbar)</small>' : ''}<br>${costHTML(b.cost)}</div>`; };
+  const ups = inRoom() ? [] : [...new Set(Object.values(S.objs).filter(o => o.k === 'b').map(o => o.t))];
+  const card = ([id, b]) => { const ok = canAfford(b.cost) || (!b.blk && ups.some(t => t !== id && canAfford(upCost(t, id)))); return `<div class="bld ${ok ? 'ok' : 'no'}" data-build="${ok ? id : ''}">${b.blk ? `<span class="e"><i class="blk" style="background:${b.blk}"></i></span>` : `<span class="e">${b.e || b.ic}</span>`}<b>${b.n}</b>${b.walk && b.blk ? ' <small>(begehbar)</small>' : ''}<br>${costHTML(b.cost)}</div>`; };
   if (inRoom()) return openModal('build', () => `<h2>🛋️ Einrichten</h2><p class="sub">Wähle ein Möbelstück und klicke auf einen Platz im Raum.</p><div class="builds">` +
     Object.entries(DECO).map(([id, d]) => { const ok = canAfford(d.cost); return `<div class="bld ${ok ? 'ok' : 'no'}" data-build="${ok ? id : ''}"><span class="e">${d.e || ico(id)}</span><b>${d.n}</b><br>${costHTML(d.cost)}</div>`; }).join('') +
     `<div class="bld ok" data-build="abriss"><span class="e">🧹</span><b>Wegräumen</b><br><small>Du bekommst alles zurück</small></div></div>`);
   if (S.p.scene !== 'world') return toast('Bauen kannst du nur draussen ☀️');
   const all = Object.entries(BUILD);
-  openModal('build', () => `<h2>🏗️ Bauen</h2><p class="sub">Wähle etwas aus und klicke dann auf einen Platz im Land (oder drück E vor einem Feld).</p><div class="builds">` +
+  openModal('build', () => `<h2>🏗️ Bauen</h2><p class="sub">Wähle etwas aus und klicke dann auf einen Platz im Land (oder drück E vor einem Feld). Klick auf ein Gebäude, das schon steht = ausbauen ⬆️ (du zahlst nur die Differenz).</p><div class="builds">` +
     all.filter(([, b]) => !b.blk).map(card).join('') +
     `<div class="bld ok" data-build="abriss"><span class="e">🧹</span><b>Abreissen</b><br><small>Du bekommst alles zurück</small></div></div>` +
     `<h2>🧱 Selbst-Bau</h2><p class="sub">Bau dein eigenes Haus Block für Block! Maus gedrückt halten und ziehen = viele Blöcke auf einmal. Türen, Böden und Teppiche kann man betreten.</p><div class="builds">` +
     all.filter(([, b]) => b.blk).map(card).join('') + '</div>');
+}
+// Ausbauen: ein Gebäude auf ein bestehendes setzen – man zahlt nur, was fürs neue noch fehlt, der Rest kommt zurück
+const upCost = (from, to) => { const c = {}, f = BUILD[from].cost, t = BUILD[to].cost; for (const id in t) if (t[id] > (f[id] || 0)) c[id] = t[id] - (f[id] || 0); return c; };
+function canUpgrade(type, x, y) {
+  if (inRoom() || !inMap(x, y)) return false;
+  const o = S.objs[idx(x, y)], b = BUILD[type], a = o && o.k === 'b' && BUILD[o.t];
+  if (!a || o.t === type || type === 'baum' || b.blk || a.blk || b.on || a.on) return false;
+  if (!b.walk && x === S.p.x && y === S.p.y) return false;
+  return o.t !== 'presse' || Object.values(S.objs).filter(q => q.k === 'b' && q.t === 'presse').length > 1;
+}
+function upgradeAt(x, y) {
+  const i = idx(x, y), o = S.objs[i], from = o.t, to = buildMode, fc = BUILD[from].cost, tc = BUILD[to].cost;
+  spend(upCost(from, to));
+  for (const id in fc) if (fc[id] > (tc[id] || 0)) gain(id, fc[id] - (tc[id] || 0));
+  const m = o.room != null && S.mines[o.room];
+  if (m) {
+    const r = ROOM[to] && genRoom(...ROOM[to]);
+    m.c.forEach((c, j) => { if (!DECO[c]) return; if (r && r.c[j] === '.') r.c[j] = c; else for (const id in DECO[c].cost) gain(id, DECO[c].cost[id]); }); // Möbel ziehen mit, was nicht passt, kommt zurück
+    if (r) Object.assign(m, r, { name: BUILD[to].n }); else { delete S.mines[o.room]; delete o.room; }
+  }
+  o.t = to; S.built[from] = Math.max(0, (S.built[from] || 0) - 1); S.built[to] = (S.built[to] || 0) + 1;
+  confetti(x + .5, y + .5, 40); sfx('build'); shake = .25;
+  toast(`⬆️ ${BUILD[from].n} ausgebaut zu ${BUILD[to].n}!`);
+  buildMode = null;
 }
 function canPlace(type, x, y) {
   if (inRoom()) return x >= 0 && y >= 0 && x < MW && y < MH && curMine().c[mi(x, y)] === '.' && !(x === S.p.x && y === S.p.y);
@@ -802,6 +827,10 @@ function placeAt(x, y) {
     delete S.objs[i]; S.built[o.t] = Math.max(0, (S.built[o.t] || 0) - 1);
     for (const id in BUILD[o.t].cost) gain(id, BUILD[o.t].cost[id]);
     chips(x + .5, y + .5, '#c8904a', 12); sfx('bonk'); return;
+  }
+  if (canUpgrade(buildMode, x, y)) {
+    if (!canAfford(upCost(S.objs[i].t, buildMode))) { sfx('bonk'); return toast('Für den Ausbau hast du nicht genug 😕'); }
+    return upgradeAt(x, y);
   }
   const b = BUILD[buildMode];
   if (!canAfford(b.cost)) { toast('Dafür hast du nicht genug 😕'); buildMode = null; return; }
@@ -1104,7 +1133,7 @@ function renderWorld() {
   if (buildMode) {
     const [tx, ty] = screenToTile(mouse[0], mouse[1]);
     if (inMap(tx, ty)) {
-      const ok = buildMode === 'abriss' ? !!S.objs[idx(tx, ty)] : canPlace(buildMode, tx, ty);
+      const ok = buildMode === 'abriss' ? !!S.objs[idx(tx, ty)] : canPlace(buildMode, tx, ty) || canUpgrade(buildMode, tx, ty);
       ctx.fillStyle = ok ? 'rgba(82,196,90,.45)' : 'rgba(230,57,70,.45)'; rr(tx * ts - cx, ty * ts - cy, ts, ts, ts * .15); ctx.fill();
       if (buildMode !== 'abriss') { ctx.globalAlpha = .7; const b = BUILD[buildMode]; if (b.blk) drawBlock(b, tx * ts - cx, ty * ts - cy, ts); else drawE(b.e || b.ic, (tx + .5) * ts - cx, (ty + 1) * ts - cy, ts); ctx.globalAlpha = 1; }
     }
@@ -1368,5 +1397,5 @@ function boot() {
   })(last);
 }
 
-if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW, DECO, ROOM, genRoom };
+if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW, DECO, ROOM, genRoom, upCost };
 else boot();
