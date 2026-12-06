@@ -20,6 +20,7 @@ Auf Tablets erscheint ein Steuerkreuz.
 
 ## Spielidee
 - Jede Mine hat eine eigene, feste Rohstoff-Mischung, abhängig von der Region (Jura: Salz, Ton, Lehm · Mittelland: Lehm, Ton, Kupfer, Nickel · Alpen: Bergkristall, Gold, Edelsteine). Bomben-Minen haben mehr Edelsteine.
+- In jeder Bomben-Mine steckt ein ♾️ **Bomben-Bonus**: wer ihn aushackt, hat ab dann unendlich viele Bomben.
 - Minen nah an Flüssen laufen mit Wasser voll → an der Pumpe ⛽ abpumpen (nass kann man nicht hacken).
 - Bäume wachsen nach (Stumpf → Setzling → Baum) und breiten sich langsam aus.
 - 15 Aufgaben führen durchs Spiel; das Cockpit zeigt, welcher Rohstoff am meisten fehlt und in welcher Mine er steckt.

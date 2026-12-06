@@ -90,7 +90,8 @@ const PROD = {
   ring:      { n: 'Diamantring',   e: '💍', in: { silber: 1, diamant: 1 }, out: 1 },
   krone:     { n: 'Krone',         e: '👑', in: { gold: 3, rubin: 1, smaragd: 1, diamant: 1 }, out: 1 },
 };
-const ITEM = Object.assign({}, RAW, PROD, { bombe: { n: 'Bombe', e: '💣', c: '#333' } });
+const ITEM = Object.assign({}, RAW, PROD, { bombe: { n: 'Bombe', e: '💣', c: '#333' }, superbombe: { n: 'Bomben-Bonus', e: '♾️', c: '#e63946' } });
+const BOOM = { bombe: 2, superbombe: 4 }; // Hack-Treffer für Bomben-Felder
 // Was man im Wohnland bauen kann
 const BUILD = {
   weg:     { n: 'Steinweg', ic: '🪨', d: 'path', cost: { gestein: 1 }, walk: 1, on: 'land' },
@@ -247,16 +248,17 @@ function mineMix(reg, bomb, r) {
   for (const k in mix) mix[k] = Math.max(1, Math.round(mix[k] / sum * 100));
   return mix;
 }
-// Zellen: '#' Wand, '.' Boden, 'L' Leiter (Ausgang), 'P' Pumpe, 'S' Wasserrohr, 'o' Felsbrocken, sonst Rohstoff-Id oder 'bombe'
-function genMine(mix, wet, r) {
+// Zellen: '#' Wand, '.' Boden, 'L' Leiter (Ausgang), 'P' Pumpe, 'S' Wasserrohr, 'o' Felsbrocken, sonst Rohstoff-Id, 'bombe' oder 'superbombe' (nur in Bomben-Minen, 1×)
+function genMine(mix, wet, r, bomb) {
   const N = MW * MH, c = new Array(N), hp = new Array(N).fill(0), rev = new Array(N).fill(0), w = new Array(N).fill(0);
   for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
     const i = mi(x, y);
     if (x === 0 || y === 0 || x === MW - 1 || y === MH - 1) c[i] = '#';
     else if (x <= 7 && y <= 2) c[i] = '.';
     else { const q = r(); c[i] = q < 0.025 ? 'bombe' : q < 0.065 ? 'o' : q < 0.1 ? '.' : pickW(mix, r); }
-    hp[i] = c[i] === 'bombe' ? 2 : RAW[c[i]] ? RAW[c[i]].hp : 0;
+    hp[i] = BOOM[c[i]] || (RAW[c[i]] ? RAW[c[i]].hp : 0);
   }
+  if (bomb) { const i = mi(9 + Math.floor(r() * (MW - 10)), 3 + Math.floor(r() * (MH - 4))); c[i] = 'superbombe'; hp[i] = BOOM.superbombe; }
   c[mi(2, 1)] = 'L'; c[mi(4, 1)] = 'P'; if (wet) c[mi(7, 0)] = 'S';
   const m = { c, hp, rev, w };
   for (let i = 0; i < N; i++) if (open(m.c[i])) revealAround(m, i);
@@ -441,11 +443,12 @@ function gain(id, n, x, y) {
   renderBar();
 }
 const costHTML = cost => Object.entries(cost).map(([id, n]) => `<span class="cost ${(S.inv[id] || 0) < n ? 'lack' : ''}">${ico(id)}${n}</span>`).join('');
+const inf = id => id === 'bombe' && S.infBomb;
 function renderBar() {
   const ids = [...Object.keys(RAW), 'bombe', ...Object.keys(PROD).filter(id => S.inv[id] > 0)];
-  const key = ids.map(id => S.inv[id] || 0).join() + ids.length;
+  const key = ids.map(id => S.inv[id] || 0).join() + ids.length + !!S.infBomb;
   if (key === barKey) return; barKey = key;
-  $('#bar').innerHTML = ids.map(id => `<div class="res ${S.inv[id] ? '' : 'zero'} ${changed.has(id) ? 'pop' : ''}" title="${ITEM[id].n}"><img src="${iconURL(id)}" alt="">${S.inv[id] || 0}</div>`).join('');
+  $('#bar').innerHTML = ids.map(id => `<div class="res ${S.inv[id] || inf(id) ? '' : 'zero'} ${changed.has(id) ? 'pop' : ''}" title="${ITEM[id].n}"><img src="${iconURL(id)}" alt="">${inf(id) ? '∞' : S.inv[id] || 0}</div>`).join('');
   changed.clear();
 }
 let questKey = '';
@@ -537,7 +540,7 @@ function exitMine() {
   S.p.scene = 'world';
   const below = walkable(m.x, m.y + 1);
   resetP(m.x, below ? m.y + 1 : m.y); P.dir = [0, 1]; parts = []; sfx('jump');
-  if (!m.c.some(c => RAW[c] || c === 'bombe')) toast('Diese Mine ist leer! Grab eine neue ⛏️');
+  if (!m.c.some(c => RAW[c] || BOOM[c])) toast('Diese Mine ist leer! Grab eine neue ⛏️');
 }
 function resetP(x, y) { S.p.x = x; S.p.y = y; Object.assign(P, { fx: x, fy: y, tx: x, ty: y, rx: x, ry: y, t: 0, dur: 0, jump: false, jh: 0 }); }
 
@@ -594,8 +597,8 @@ function actMine(x, y) {
   const m = curMine(), j = mi(x, y), c = m.c[j], cx = x + .5, cy = y + .5;
   if (c === 'P') return pump(m);
   if (inWater()) { floatText(S.p.x + .5, S.p.y, 'Zu nass! 💦'); toast('💦 Zu nass zum Hacken! Geh zur Pumpe ⛽ und drück E.'); return; }
-  if (RAW[c] || c === 'bombe') {
-    m.hp[j]--; chips(cx, cy, c === 'bombe' ? '#555' : RAW[c].c, 6); chips(cx, cy, '#6e4c33', 3); sfx('hit'); shake = .1;
+  if (RAW[c] || BOOM[c]) {
+    m.hp[j]--; chips(cx, cy, ITEM[c].c, 6); chips(cx, cy, '#6e4c33', 3); sfx('hit'); shake = .1;
     if (m.hp[j] <= 0) mineCell(m, j, true);
   } else if (c === 'o') floatText(cx, cy - .4, 'Spring drüber! 🦘');
   else if (c === '#' || c === 'S') { sfx('bonk'); floatText(cx, cy, 'Bonk! Zu hart'); shake = .2; }
@@ -604,6 +607,7 @@ function mineCell(m, j, show) {
   const c = m.c[j], x = j % MW + .5, y = ((j / MW) | 0) + .5;
   m.c[j] = '.'; m.hp[j] = 0; revealAround(m, j);
   if (c === 'bombe') { gain('bombe', 1, show ? x : undefined, y); if (show) toast('💣 Eine Bombe! Mit Q kannst du sie zünden.', 'good'); }
+  else if (c === 'superbombe') { S.infBomb = true; barKey = ''; renderBar(); confetti(x, y, 30); sfx('coin'); toast('♾️ BOMBEN-BONUS! Ab jetzt hast du unendlich viele Bomben 💣', 'good'); }
   else if (RAW[c]) { gain(c, 1, show ? x : undefined, y); if (show && GEMS.includes(c)) confetti(x, y, 15); }
 }
 function pump(m) {
@@ -615,7 +619,7 @@ function pump(m) {
 function makeMine(x, y, bomb) {
   const id = S.nextMine++, r = rng(x * 7919 + y * 104729 + id * 31 + (bomb ? 999 : 0));
   const reg = region[idx(x, y)], mix = mineMix(reg, bomb, r), wet = nearRiver(x, y, 4);
-  const m = Object.assign({ id, x, y, reg, bomb, wet, mix, name: N1[Math.floor(r() * N1.length)] + N2[Math.floor(r() * N2.length)], lastT: S.time }, genMine(mix, wet, r));
+  const m = Object.assign({ id, x, y, reg, bomb, wet, mix, name: N1[Math.floor(r() * N1.length)] + N2[Math.floor(r() * N2.length)], lastT: S.time }, genMine(mix, wet, r, bomb));
   S.mines[id] = m; S.objs[idx(x, y)] = { k: 'mine', id };
   return m;
 }
@@ -626,7 +630,7 @@ function showMineToast(m) {
 
 /* ---------- Bomben & Feuerwerk ---------- */
 function placeBomb() {
-  if ((S.inv.bombe || 0) < 1) return toast('Du hast keine Bombe 💣 – such in Bäumen und Minen!');
+  if (!S.infBomb && (S.inv.bombe || 0) < 1) return toast('Du hast keine Bombe 💣 – such in Bäumen und Minen!');
   const [x, y] = facing();
   if (S.p.scene === 'world') {
     const i = idx(x, y);
@@ -637,7 +641,7 @@ function placeBomb() {
     if (c === '#' || c === 'S' || c === 'L' || c === 'P') return toast('Die Bombe braucht Platz vor dir');
     bombs.push({ scene: S.p.mine, x, y, t: 1.6 });
   }
-  S.inv.bombe--; changed.add('bombe'); renderBar(); sfx('pop');
+  if (!S.infBomb) S.inv.bombe--; changed.add('bombe'); renderBar(); sfx('pop');
 }
 function explode(b) {
   const here = b.scene === 'world' ? S.p.scene === 'world' : S.p.scene === 'mine' && S.p.mine === b.scene;
@@ -660,7 +664,7 @@ function explode(b) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       const x = b.x + dx, y = b.y + dy; if (x <= 0 || y <= 0 || x >= MW - 1 || y >= MH - 1) continue;
       const j = mi(x, y), c = m.c[j];
-      if (RAW[c] || c === 'bombe') mineCell(m, j, here); else if (c === 'o') { m.c[j] = '.'; revealAround(m, j); }
+      if (RAW[c] || BOOM[c]) mineCell(m, j, here); else if (c === 'o') { m.c[j] = '.'; revealAround(m, j); }
     }
   }
 }
@@ -820,7 +824,7 @@ function hintText() {
   if (f === 'P') return '⛽ E: Wasser abpumpen';
   if (inWater()) return '💦 Zu nass! Geh zur Pumpe ⛽ und drück E';
   if (RAW[f]) return `E: ${RAW[f].n} abbauen`;
-  if (f === 'bombe') return 'E: Da glänzt etwas … 💣';
+  if (BOOM[f]) return f === 'bombe' ? 'E: Da glänzt etwas … 💣' : 'E: Da funkelt etwas Besonderes … ✨';
   if (f === 'o') return 'Leertaste: über den Felsbrocken springen';
   return '';
 }
@@ -1024,9 +1028,9 @@ function renderMine() {
       else {
         ctx.fillStyle = '#6e4c33'; rr(sx + 1, sy + 1, ts - 2, ts - 2, ts * .12); ctx.fill();
         ctx.drawImage(itemIcon(c), sx + ts * .17, sy + ts * .17, ts * .66, ts * .66);
-        const max = c === 'bombe' ? 2 : RAW[c].hp;
+        const max = BOOM[c] || RAW[c].hp;
         if (m.hp[j] < max) { ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = Math.max(1, ts * .04); ctx.beginPath(); const n = max - m.hp[j]; for (let k = 0; k < n; k++) { const a = hash2(x, y, k) * 6.28; ctx.moveTo(sx + ts / 2, sy + ts / 2); ctx.lineTo(sx + ts / 2 + Math.cos(a) * ts * .45, sy + ts / 2 + Math.sin(a) * ts * .45); } ctx.stroke(); }
-        if ((GEMS.includes(c) || c === 'silber') && Math.sin(tm * 3 + h * 20) > .7) drawE('✨', sx + ts * (.2 + h * .6), sy + ts * .5, ts * .4);
+        if ((GEMS.includes(c) || c === 'silber' || c === 'superbombe') && Math.sin(tm * 3 + h * 20) > .7) drawE('✨', sx + ts * (.2 + h * .6), sy + ts * .5, ts * .4);
       }
     }
     if (m.w[j]) { ctx.fillStyle = 'rgba(56,150,230,.62)'; ctx.fillRect(sx, sy, s, s); ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = ts * .04; ctx.beginPath(); ctx.arc(sx + ts * (.3 + h * .4), sy + ts * (.5 + .1 * Math.sin(tm * 3 + h * 9)), ts * .15, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }

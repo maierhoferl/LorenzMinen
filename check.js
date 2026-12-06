@@ -15,7 +15,8 @@ const r = g.rng(42);
 for (const reg of [0, 1, 2]) for (const bomb of [false, true]) {
   const mix = g.mineMix(reg, bomb, r);
   assert(mix.gestein && mix.eisen, 'jede Mine hat Gestein + Eisen');
-  const m = g.genMine(mix, true, r);
+  const m = g.genMine(mix, true, r, bomb);
+  assert.equal(m.c.filter(c => c === 'superbombe').length, bomb ? 1 : 0, 'Bomben-Bonus nur in Bomben-Minen, genau 1×');
   assert.equal(m.c.length, g.MW * g.MH);
   assert.equal(m.c[g.mi(2, 1)], 'L'); assert.equal(m.c[g.mi(4, 1)], 'P'); assert.equal(m.c[g.mi(7, 0)], 'S');
   let n = 0; while (g.flood(m) >= 0) n++;
