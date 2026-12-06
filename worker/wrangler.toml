@@ -4,8 +4,8 @@ compatibility_date = "2026-11-01"
 
 [[kv_namespaces]]
 binding = "KV"
-id = "HIER_KV_ID_EINTRAGEN"   # npx wrangler kv namespace create LORENZMINEN
+id = "03559623f8234d5ea73ee6c829c15d66"
 
 [vars]
 # Nach dem Veröffentlichen auf die GitHub-Pages-Adresse setzen, z.B. "https://DEINNAME.github.io"
-ALLOWED_ORIGIN = "*"
+ALLOWED_ORIGIN = "https://maierhoferl.github.io"
