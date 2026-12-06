@@ -8,7 +8,7 @@ in der Presse zu neuen Sachen formen und daraus Häuser, Brücken, Bahnhöfe und
 | Taste | Was passiert |
 |---|---|
 | Pfeile / WASD | laufen |
-| **E** (halten) oder Klick aufs Nachbarfeld | Hacke: Baum fällen, Mine graben (5× vor Berg), Rohstoff abbauen, Presse benutzen, Wasser pumpen |
+| **E** (halten) oder Klick aufs Nachbarfeld | Hacke: Baum fällen, Mine graben (5× vor Berg), Loch in die Wiese graben (3×), Rohstoff abbauen, Presse benutzen, Wasser pumpen |
 | **Leertaste** | springen (über Felsen, Flüsse, Zäune), in die Mine hinein / an der Leiter wieder raus |
 | **B** | bauen (Klick auf Platz, Esc = fertig, 🧹 = abreissen mit voller Rückgabe) |
 | **Q** | Bombe legen: draussen → neue, reichere Mine; in der Mine → 3×3 freisprengen |
@@ -21,6 +21,7 @@ Auf Tablets erscheint ein Steuerkreuz.
 ## Spielidee
 - Jede Mine hat eine eigene, feste Rohstoff-Mischung, abhängig von der Region (Jura: Salz, Ton, Lehm · Mittelland: Lehm, Ton, Kupfer, Nickel · Alpen: Bergkristall, Gold, Edelsteine). Bomben-Minen haben mehr Edelsteine.
 - In jeder Bomben-Mine steckt ein ♾️ **Bomben-Bonus**: wer ihn aushackt, hat ab dann unendlich viele Bomben.
+- Wiese 3× hacken → kleines Erdloch mit ein paar Rohstoffen. Es wächst nach 3 Minuten wieder zu.
 - Minen nah an Flüssen laufen mit Wasser voll → an der Pumpe ⛽ abpumpen (nass kann man nicht hacken).
 - Bäume wachsen nach (Stumpf → Setzling → Baum) und breiten sich langsam aus.
 - 15 Aufgaben führen durchs Spiel; das Cockpit zeigt, welcher Rohstoff am meisten fehlt und in welcher Mine er steckt.

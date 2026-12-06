@@ -264,6 +264,16 @@ function genMine(mix, wet, r, bomb) {
   for (let i = 0; i < N; i++) if (open(m.c[i])) revealAround(m, i);
   return m;
 }
+// Erdloch in der Wiese: winzige Grube (4×3) ohne Pumpe, wächst nach HOLE_LIFE Sekunden wieder zu
+const HOLE_LIFE = 180;
+function genHole(mix, r) {
+  const N = MW * MH, c = new Array(N).fill('#'), hp = new Array(N).fill(0), rev = new Array(N).fill(0), w = new Array(N).fill(0);
+  for (let y = 1; y <= 3; y++) for (let x = 1; x <= 4; x++) { const i = mi(x, y); c[i] = y === 1 && x <= 3 ? '.' : pickW(mix, r); hp[i] = RAW[c[i]] ? RAW[c[i]].hp : 0; }
+  c[mi(2, 1)] = 'L';
+  const m = { c, hp, rev, w };
+  for (let i = 0; i < N; i++) if (open(m.c[i])) revealAround(m, i);
+  return m;
+}
 const open = c => c === '.' || c === 'L' || c === 'P';
 function revealAround(m, i) {
   const x = i % MW, y = (i / MW) | 0;
@@ -590,7 +600,7 @@ function actWorld(x, y) {
     toast('Das ist Ausland – hier wird nicht gegraben 😉');
   } else {
     chips(cx, cy, '#8a5a32', 4); sfx('hit');
-    if (Math.random() < 0.3) gain('lehm', 1, cx, cy - .4);
+    if (hitCount(i, 3)) { const m = makeMine(x, y, false, true); chips(cx, cy, '#5a3d2a', 10); floatText(cx, cy - .5, 'Ein Loch! Leertaste = reinhüpfen 🕳️'); toast(`🕳️ ${esc(m.name)} gegraben – hüpf rein, bevor es zuwächst!`); }
   }
 }
 function actMine(x, y) {
@@ -616,10 +626,11 @@ function pump(m) {
   for (const i of got) { const x = i % MW + .5, y = ((i / MW) | 0) + .5; part({ t: 'circ', x, y, vx: (4.5 - x) * 1.5, vy: (1.5 - y) * 1.5, col: '#4cc9f0', s: .12, life: .66 }); }
   S.pumped++; sfx('slurp'); floatText(4.5, .8, `-${got.length} 💧`, null, '#1d6fb8');
 }
-function makeMine(x, y, bomb) {
+function makeMine(x, y, bomb, hole = false) {
   const id = S.nextMine++, r = rng(x * 7919 + y * 104729 + id * 31 + (bomb ? 999 : 0));
-  const reg = region[idx(x, y)], mix = mineMix(reg, bomb, r), wet = nearRiver(x, y, 4);
-  const m = Object.assign({ id, x, y, reg, bomb, wet, mix, name: N1[Math.floor(r() * N1.length)] + N2[Math.floor(r() * N2.length)], lastT: S.time }, genMine(mix, wet, r, bomb));
+  const reg = region[idx(x, y)], mix = mineMix(reg, bomb, r), wet = !hole && nearRiver(x, y, 4);
+  const name = hole ? N1[Math.floor(r() * N1.length)] + 'loch' : N1[Math.floor(r() * N1.length)] + N2[Math.floor(r() * N2.length)];
+  const m = Object.assign({ id, x, y, reg, bomb, wet, mix, name, lastT: S.time }, hole ? { hole, born: S.time } : {}, hole ? genHole(mix, r) : genMine(mix, wet, r, bomb));
   S.mines[id] = m; S.objs[idx(x, y)] = { k: 'mine', id };
   return m;
 }
@@ -786,6 +797,7 @@ function tick1() {
     if (o.k === 'tree') trees++;
     else if (o.k === 'stump' && S.time - o.t > 40) S.objs[k] = { k: 'sapling', t: S.time };
     else if (o.k === 'sapling' && S.time - o.t > 50) S.objs[k] = { k: 'tree', v: Math.random() < .5 ? 0 : 1 };
+    else if (o.k === 'mine' && S.mines[o.id].hole && S.time - S.mines[o.id].born > HOLE_LIFE && !(S.p.scene === 'mine' && S.p.mine === o.id)) { delete S.mines[o.id]; delete S.objs[k]; }
   }
   // ponytail: Wald breitet sich langsam aus, gedeckelt bei 4000 Bäumen
   if (trees < 4000 && Math.random() < 0.3) {
@@ -817,6 +829,7 @@ function hintText() {
     const t = inMap(x, y) ? terrain[idx(x, y)] : T.OUT;
     if (t === T.MOUNT || t === T.SNOW) return 'E: Mine in den Berg graben ⛏️ (5×)';
     if (t === T.RIVER) return 'Leertaste: über den Fluss springen 🦘';
+    if (t === T.GRASS) return 'E: Loch in die Wiese graben 🕳️ (3×)';
     return '';
   }
   const m = curMine(), c = m.c[mi(S.p.x, S.p.y)], f = m.c[mi(x, y)];
@@ -885,6 +898,12 @@ function drawObj(o, x, y, sx, sy, ts, tm, det) {
     case 'rock': shadow(.3); drawE('🪨', cx, by, ts * .85); return;
     case 'mine': {
       const m = S.mines[o.id];
+      if (m.hole) { // schrumpft, während es zuwächst
+        const k = clamp(1 - (S.time - m.born) / HOLE_LIFE, .25, 1);
+        ctx.fillStyle = '#7a5536'; ctx.beginPath(); ctx.ellipse(cx, sy + ts * .55, ts * .45 * k, ts * .3 * k, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = '#1b120c'; ctx.beginPath(); ctx.ellipse(cx, sy + ts * .58, ts * .33 * k, ts * .2 * k, 0, 0, 7); ctx.fill();
+        return;
+      }
       ctx.fillStyle = '#7a5536'; ctx.beginPath(); ctx.ellipse(cx, by - ts * .05, ts * .52, ts * .75, 0, Math.PI, 0); ctx.fill();
       ctx.fillStyle = '#1b120c'; ctx.beginPath(); ctx.ellipse(cx, by - ts * .05, ts * .28, ts * .48, 0, Math.PI, 0); ctx.fill();
       ctx.fillStyle = '#d39a55'; ctx.fillRect(cx - ts * .34, by - ts * .55, ts * .09, ts * .5); ctx.fillRect(cx + ts * .25, by - ts * .55, ts * .09, ts * .5); ctx.fillRect(cx - ts * .38, by - ts * .62, ts * .76, ts * .1);
@@ -1055,14 +1074,14 @@ function bottlenecks() {
 }
 function whereFind(id) {
   if (id === 'holz') return 'Bäume fällen 🌲';
-  const ms = Object.values(S.mines).filter(m => m.mix[id] && m.c.includes(id)).sort((a, b) => b.mix[id] - a.mix[id]);
+  const ms = Object.values(S.mines).filter(m => !m.hole && m.mix[id] && m.c.includes(id)).sort((a, b) => b.mix[id] - a.mix[id]);
   if (ms.length) return 'Gibt es in: ' + ms.slice(0, 3).map(m => `${esc(m.name)} (${m.mix[id]}%)`).join(', ');
   const regs = id === 'eisen' || id === 'gestein' ? ['überall'] : REG.filter((r, i) => POOLS[i][id]);
   return `Noch in keiner deiner Minen. Grab eine neue Mine – oft im <b>${regs.join(' oder ')}</b>`;
 }
 function cockpitHTML() {
   const rate = {}; for (const [, id, n] of log) rate[id] = (rate[id] || 0) + n / 5;
-  const nb = Object.values(S.built).reduce((a, b) => a + b, 0), ms = Object.values(S.mines), all = Object.values(S.totals).reduce((a, b) => a + b, 0);
+  const nb = Object.values(S.built).reduce((a, b) => a + b, 0), ms = Object.values(S.mines).filter(m => !m.hole), all = Object.values(S.totals).reduce((a, b) => a + b, 0);
   let h = `<h2>📊 Analyse-Cockpit</h2><div class="kpis">
     <div class="kpi"><b>${S.done}/${QUESTS.length}</b>Aufgaben</div><div class="kpi"><b>${nb}</b>Gebäude</div>
     <div class="kpi"><b>${ms.length}</b>Minen</div><div class="kpi"><b>${all}</b>Sachen gesammelt</div>
@@ -1257,5 +1276,5 @@ function boot() {
   })(last);
 }
 
-if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW };
+if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW };
 else boot();

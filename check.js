@@ -24,6 +24,9 @@ for (const reg of [0, 1, 2]) for (const bomb of [false, true]) {
   let back = 0, got; while ((got = g.drain(m)).length) back += got.length;
   assert.equal(back, n, 'Pumpe holt alles Wasser raus');
 }
+const hole = g.genHole(g.mineMix(0, false, r), r);
+const ores = hole.c.filter(c => g.RAW[c]).length;
+assert(ores === 9 && hole.c[g.mi(2, 1)] === 'L' && !hole.c.includes('P'), 'Erdloch: Leiter, 9 Rohstoffe, keine Pumpe');
 assert.deepEqual(g.missing({ stuhl: 1 }, {}), { holz: 1, eisen: 1 });
 assert.deepEqual(g.missing({ stuhl: 1 }, { bretter: 2, eisen: 1 }), {});
 for (const b of Object.values(g.BUILD)) for (const id in b.cost) assert(g.RAW[id] || g.PROD[id], 'Baukosten bekannt: ' + id);
