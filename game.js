@@ -794,7 +794,7 @@ function canPlace(type, x, y) {
   if (inRoom()) return x >= 0 && y >= 0 && x < MW && y < MH && curMine().c[mi(x, y)] === '.' && !(x === S.p.x && y === S.p.y);
   if (!inMap(x, y)) return false;
   const i = idx(x, y), t = terrain[i], b = BUILD[type];
-  if (!inside[i] || S.objs[i]) return false;
+  if (!inside[i] || (S.objs[i] && S.objs[i].k !== 'stump')) return false; // Baumstumpf darf überbaut werden
   if (!b.walk && x === S.p.x && y === S.p.y) return false;
   if (b.on === 'water') return t === T.RIVER || t === T.LAKE;
   if (b.on === 'land') return t === T.GRASS || t === T.MOUNT || t === T.SNOW;
