@@ -355,7 +355,7 @@ let cv, ctx, dpr = 1, VW = 0, VH = 0, TS = 40, zoom = 1, zoomT = 1;
 let keys = new Set(), padDir = null, mouse = [0, 0], lastCam = [0, 0, 40];
 let parts = [], bombs = [], cows = [], clouds = [], log = [];
 let dig = { i: -1, n: 0 }, actCd = 0, secAcc = 0, hintAcc = 0, shake = 0, muted = false;
-let buildMode = null, modalKind = null, modalFn = null, curPress = -1, pressAnim = {};
+let buildMode = null, modalKind = null, modalFn = null, curPress = -1, pressAnim = {}, pressQ = '';
 let barKey = '', changed = new Set(), mapCanvas = null;
 const $ = s => document.querySelector(s);
 
@@ -737,10 +737,12 @@ function fireworks() {
 
 /* ---------- Presse ---------- */
 function openPress(i) {
-  curPress = i;
-  openModal('press', () => `<h2>🏭 Presse</h2><p class="sub">Leg Rohstoffe rein – die Presse quetscht neue Sachen daraus!</p><div class="recipes">` +
-    Object.entries(PROD).map(([id, p]) => { const ok = canAfford(p.in); return `<div class="rec ${ok ? '' : 'no'}">${costHTML(p.in)}<span class="arrow">➜</span><span class="out">${ico(id)}<b>${p.out}× ${p.n}</b></span><button class="btn" data-press="${id}" ${ok ? '' : 'disabled'}>Pressen!</button><button class="btn y" data-press5="${id}" ${ok ? '' : 'disabled'}>5×</button></div>`; }).join('') + '</div>');
+  curPress = i; pressQ = '';
+  openModal('press', () => `<h2>🏭 Presse</h2><p class="sub">Leg Rohstoffe rein – die Presse quetscht neue Sachen daraus!</p><input id="pq" class="pq" placeholder="🔎 Was willst du pressen? (Enter = pressen)" autocomplete="off" value="${pressQ}"><div class="recipes">${pressList()}</div>`);
+  setTimeout(() => { const q = $('#pq'); if (q) q.focus(); }); // ponytail: nach dem E-Tastendruck fokussieren, sonst landet das "e" im Feld
 }
+const pressHits = () => Object.entries(PROD).filter(([id, p]) => (p.n + ' ' + id).toLowerCase().includes(pressQ.toLowerCase().trim()));
+const pressList = () => pressHits().map(([id, p]) => { const ok = canAfford(p.in); return `<div class="rec ${ok ? '' : 'no'}">${costHTML(p.in)}<span class="arrow">➜</span><span class="out">${ico(id)}<b>${p.out}× ${p.n}</b></span><button class="btn" data-press="${id}" ${ok ? '' : 'disabled'}>Pressen!</button><button class="btn y" data-press5="${id}" ${ok ? '' : 'disabled'}>5×</button></div>`; }).join('') || '<p class="sub">Gibt es nicht 🤷</p>';
 function doPress(id, times) {
   const p = PROD[id], x = curPress % W + .5, y = Math.floor(curPress / W);
   let n = 0;
@@ -749,7 +751,7 @@ function doPress(id, times) {
   pressAnim[curPress] = 0.9; sfx('bonk'); setTimeout(() => sfx('coin'), 350);
   gain(id, p.out * n, x, y - .5);
   for (let k = 0; k < 6; k++) part({ t: 'circ', x: x + rnd(-.4, .4), y: y, vx: rnd(-.5, .5), vy: rnd(-1.5, -.5), col: 'rgba(255,255,255,.8)', s: .15, life: 1, grow: 1 });
-  refreshModal();
+  const r = $('.recipes'); if (r) r.innerHTML = pressList(); // nur Liste neu, Suchfeld behält Fokus
 }
 
 /* ---------- Bauen ---------- */
@@ -1581,6 +1583,12 @@ function boot() {
     if (t.dataset.press) doPress(t.dataset.press, 1);
     else if (t.dataset.press5) doPress(t.dataset.press5, 5);
     else if (t.dataset.build) { buildMode = t.dataset.build; closeModal(); toast(buildMode === 'abriss' ? '🧹 Klick auf etwas Gebautes' : `🏗️ Klick auf einen Platz für: ${bdef(buildMode).n}`); }
+  });
+  $('#modal').addEventListener('input', e => { if (e.target.id === 'pq') { pressQ = e.target.value; $('.recipes').innerHTML = pressList(); } });
+  $('#modal').addEventListener('keydown', e => {
+    if (e.target.id !== 'pq') return;
+    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Enter') { const hit = pressHits().find(([, p]) => canAfford(p.in)); if (hit) doPress(hit[0], e.shiftKey ? 5 : 1); else toast('Dafür fehlen Rohstoffe 😕'); }
   });
   $('#login').addEventListener('click', loginClick);
   addEventListener('pagehide', () => saveCloud(true));
