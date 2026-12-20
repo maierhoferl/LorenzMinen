@@ -26,12 +26,27 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #quest .need img{width:20px;height:20px;vertical-align:middle}
 #hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:rgba(30,30,60,.78);color:#fff;padding:7px 16px;border-radius:22px;font-size:17px;font-weight:600;pointer-events:none;white-space:nowrap;max-width:70vw;overflow:hidden;text-overflow:ellipsis}
 #hint:empty{display:none}
+#esc{position:fixed;bottom:58px;left:50%;transform:translateX(-50%);border:none;border-radius:22px;background:#ff6b6b;color:#fff;font-size:20px;font-weight:700;padding:10px 22px;box-shadow:0 4px 0 #b84646}
 #btns{position:fixed;right:10px;bottom:16px;display:grid;grid-template-columns:repeat(2,60px);gap:9px}
 #btns button,#dpad button{width:60px;height:60px;border-radius:18px;border:none;background:#ffd23f;box-shadow:0 5px 0 #c99a00;font-size:27px;position:relative}
 #btns button small{position:absolute;bottom:2px;right:6px;font-size:10px;font-weight:700;opacity:.7}
 #btns button:active,#dpad button:active{transform:translateY(4px);box-shadow:0 1px 0 #c99a00}
 #dpad{position:fixed;left:14px;bottom:16px;display:none;grid-template-columns:repeat(3,60px);gap:6px}
 body.touch #dpad{display:grid}
+#tiltb{display:none}
+body.touch #tiltb{display:block}
+body.tilt #tiltb{background:#ffd23f}
+body.tilt #dpad{display:none}
+/* Kippen: Knöpfe im Bogen um die rechte untere Ecke – Daumen rechts */
+body.tilt #btns{display:block;right:0;bottom:0;width:0;height:0}
+body.tilt #btns button{position:absolute;width:66px;height:66px}
+body.tilt #btns small{display:none}
+body.tilt #btns button:nth-child(1){right:calc(79px + env(safe-area-inset-right));bottom:79px;width:76px;height:76px;font-size:34px}
+body.tilt #btns button:nth-child(2){right:calc(116px + env(safe-area-inset-right));bottom:14px}
+body.tilt #btns button:nth-child(3){right:calc(14px + env(safe-area-inset-right));bottom:116px}
+body.tilt #btns button:nth-child(4){right:calc(185px + env(safe-area-inset-right));bottom:60px}
+body.tilt #btns button:nth-child(5){right:calc(140px + env(safe-area-inset-right));bottom:140px}
+body.tilt #btns button:nth-child(6){right:calc(60px + env(safe-area-inset-right));bottom:185px}
 #dpad button{background:#fff;box-shadow:0 5px 0 #b8c4d0}
 #toasts{position:fixed;top:120px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:30}
 .toast{background:#fff;border-radius:16px;padding:8px 18px;font-weight:600;font-size:17px;box-shadow:0 4px 0 rgba(0,0,0,.15);animation:tin .45s cubic-bezier(.3,1.6,.5,1);transition:opacity .4s}
@@ -113,10 +128,12 @@ body.touch #dpad{display:grid}
     <button data-k="+" title="Reinzoomen (+)">＋</button>
     <button data-k="-" title="Rauszoomen (−)">－</button>
     <button data-k="m" id="mute" title="Ton an/aus (M)">🔊</button>
+    <button id="tiltb" title="Kippen zum Steuern">📱</button>
     <button data-k="x" title="Speichern &amp; Abmelden">🚪</button>
   </div>
   <div id="quest"></div>
   <div id="hint"></div>
+  <button id="esc" data-k="Escape" hidden>✖ Abbrechen</button>
   <div id="btns">
     <button data-k="e" title="Hacke / Benutzen (E)">⛏️<small>E</small></button>
     <button data-k=" " title="Springen (Leertaste)">🦘<small>Leer</small></button>

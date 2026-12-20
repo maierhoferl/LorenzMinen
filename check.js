@@ -39,6 +39,15 @@ for (const p of Object.values(g.PROD)) for (const id in p.in) assert(g.RAW[id] |
 
 assert.deepEqual(g.upCost('huette', 'haus'), { bretter: 2, ziegel: 6, glas: 2, stuhl: 1, tisch: 1 }, 'Ausbau kostet nur die Differenz');
 
+// Kippen: Ruhelage = still, sonst Richtung je nach Bildschirm-Drehung
+const td = g.tiltToDir;
+assert.equal(td(45, 0, 0, 45, 0), null, 'Ruhelage = stehen');
+assert.deepEqual(td(45, 20, 0, 45, 0), [1, 0], 'hochkant: rechts kippen = rechts');
+assert.deepEqual(td(25, 0, 0, 45, 0), [0, -1], 'hochkant: Oberkante weg = hoch');
+assert.deepEqual(td(20, -40, 90, 0, -40), [1, 0], 'quer (90°): beta+ = rechts');
+assert.deepEqual(td(-20, 40, 270, 0, 40), [1, 0], 'quer (270°): beta- = rechts');
+assert.deepEqual(td(0, 20, 270, 0, 0), [0, 1], 'quer (270°): gamma+ = runter');
+
 // Karte zum Anschauen
 const ch = { [T.OUT]: ' ', [T.LAKE]: '~', [T.RIVER]: '=', [T.GRASS]: '.', [T.MOUNT]: '^', [T.SNOW]: 'A' };
 let out = ''; for (let y = 0; y < H; y += 2) { for (let x = 0; x < W; x++) out += x === START.x && Math.abs(y - START.y) < 2 ? '@' : ch[terrain[idx(x, y)]]; out += '\n'; }

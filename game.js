@@ -352,7 +352,7 @@ function missing(cost, inv) {
 /* ================= Browser-Teil ================= */
 let S = null, P = null, cred = null;
 let cv, ctx, dpr = 1, VW = 0, VH = 0, TS = 40, zoom = 1, zoomT = 1;
-let keys = new Set(), padDir = null, mouse = [0, 0], lastCam = [0, 0, 40];
+let keys = new Set(), padDir = null, tiltDir = null, tilt0 = null, mouse = [0, 0], lastCam = [0, 0, 40];
 let parts = [], bombs = [], cows = [], clouds = [], log = [];
 let dig = { i: -1, n: 0 }, actCd = 0, secAcc = 0, hintAcc = 0, shake = 0, muted = false;
 let buildMode = null, modalKind = null, modalFn = null, curPress = -1, pressAnim = {}, pressQ = '';
@@ -1035,7 +1035,7 @@ function update(dt) {
   P.jh = P.jump ? Math.sin(Math.PI * k) * 0.9 : 0;
   if (P.jump && k >= 1) { P.jump = false; for (let n = 0; n < 6; n++) part({ t: 'circ', x: P.rx + .5 + rnd(-.3, .3), y: P.ry + .95, vx: rnd(-1.5, 1.5), vy: rnd(-1, 0), col: S.p.scene === 'world' ? 'rgba(255,255,255,.7)' : 'rgba(160,120,80,.7)', s: .08, life: .4 }); }
   if (P.t >= P.dur && !modalOpen()) {
-    const d = padDir || (keys.has('ArrowUp') || keys.has('w') ? [0, -1] : keys.has('ArrowDown') || keys.has('s') ? [0, 1] : keys.has('ArrowLeft') || keys.has('a') ? [-1, 0] : keys.has('ArrowRight') || keys.has('d') ? [1, 0] : null);
+    const d = padDir || tiltDir || (keys.has('ArrowUp') || keys.has('w') ? [0, -1] : keys.has('ArrowDown') || keys.has('s') ? [0, 1] : keys.has('ArrowLeft') || keys.has('a') ? [-1, 0] : keys.has('ArrowRight') || keys.has('d') ? [1, 0] : null);
     if (d) tryMove(d[0], d[1]);
   }
   actCd -= dt;
@@ -1052,7 +1052,7 @@ function update(dt) {
     if (m.wet) { m.wa = (m.wa || 0) + dt; while (m.wa > WATER_DT) { m.wa -= WATER_DT; const i = flood(m); if (i >= 0) part({ t: 'circ', x: i % MW + .5, y: ((i / MW) | 0) + .5, vx: 0, vy: -1, col: '#bfe9ff', s: .15, life: .5 }); } }
     if (m.c.some(c => c === 'S') && Math.random() < dt * 3) part({ t: 'circ', x: 7.5 + rnd(-.1, .1), y: 1, vx: 0, vy: 2, g: 6, col: '#4cc9f0', s: .06, life: .4 });
   }
-  hintAcc += dt; if (hintAcc > .15) { hintAcc = 0; const h = hintText(); if ($('#hint').textContent !== h) $('#hint').textContent = h; }
+  hintAcc += dt; if (hintAcc > .15) { hintAcc = 0; $('#esc').hidden = !buildMode || modalOpen(); const h = hintText(); if ($('#hint').textContent !== h) $('#hint').textContent = h; }
   secAcc += dt; if (secAcc >= 1) { secAcc -= 1; tick1(); }
 }
 let sec = 0;
@@ -1083,7 +1083,7 @@ function tick1() {
 }
 function hintText() {
   if (modalOpen()) return '';
-  if (buildMode) return buildMode === 'abriss' ? '🧹 Klick auf ein Gebäude zum Abreissen – Esc = fertig' : `🏗️ ${bdef(buildMode).n}: Klick auf einen Platz (oder E) – Esc = fertig`;
+  if (buildMode) return buildMode === 'abriss' ? '🧹 Klick auf ein Gebäude zum Abreissen – Esc/✖ = fertig' : `🏗️ ${bdef(buildMode).n}: Klick auf einen Platz (oder E) – Esc/✖ = fertig`;
   const [x, y] = facing();
   if (S.p.scene === 'world') {
     const here = objAt(S.p.x, S.p.y);
@@ -1540,6 +1540,33 @@ function startGame(name, avatar, code, save) {
   if (!save) saveCloud();
 }
 
+/* ---------- Kippen zum Steuern ---------- */
+const TILT_DEAD = 12; // Grad bis zur Bewegung – Kalibrier-Knopf
+// Neigung (relativ zur Ruhelage beim Einschalten) → Richtung auf dem Bildschirm, je nach Drehung des Geräts
+function tiltToDir(beta, gamma, angle, b0, g0) {
+  const db = beta - b0, dg = gamma - g0;
+  const [x, y] = angle === 90 ? [db, -dg] : angle === 270 ? [-db, dg] : angle === 180 ? [-dg, -db] : [dg, db];
+  if (Math.max(Math.abs(x), Math.abs(y)) < TILT_DEAD) return null;
+  return Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)];
+}
+function onTilt(e) {
+  if (e.beta == null) return;
+  const a = ((screen.orientation ? screen.orientation.angle : window.orientation) + 360) % 360 || 0;
+  if (!tilt0 || tilt0[2] !== a) tilt0 = [e.beta, e.gamma, a]; // ponytail: Ruhelage = Haltung beim Einschalten/Drehen
+  tiltDir = tiltToDir(e.beta, e.gamma, a, tilt0[0], tilt0[1]);
+}
+async function toggleTilt() {
+  const on = !document.body.classList.contains('tilt');
+  if (on && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+    try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return toast('Kippen nicht erlaubt 😕', 'bad'); }
+    catch (e) { return toast('Kippen nicht erlaubt 😕', 'bad'); }
+  }
+  document.body.classList.toggle('tilt', on);
+  tilt0 = null; tiltDir = null;
+  if (on) { addEventListener('deviceorientation', onTilt); toast('📱 Gerät kippen zum Laufen'); }
+  else removeEventListener('deviceorientation', onTilt);
+}
+
 /* ---------- Start ---------- */
 function resize() { dpr = window.devicePixelRatio || 1; VW = innerWidth; VH = innerHeight; cv.width = VW * dpr; cv.height = VH * dpr; }
 function boot() {
@@ -1572,7 +1599,8 @@ function boot() {
     if (Math.abs(dx) + Math.abs(dy) === 1) { P.dir = [dx, dy]; act(); }
   });
   cv.addEventListener('wheel', e => { e.preventDefault(); zoomT = clamp(zoomT * (e.deltaY < 0 ? 1.12 : 1 / 1.12), .25, 2.5); }, { passive: false });
-  document.querySelectorAll('#btns button, #zoom button').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); if (S) press(b.dataset.k); }));
+  $('#tiltb').addEventListener('click', toggleTilt); // click: iOS gibt Sensor-Erlaubnis nur bei echtem Tipp
+  document.querySelectorAll('#btns button, #zoom button:not(#tiltb), #esc').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); if (S) press(b.dataset.k); }));
   document.querySelectorAll('#dpad button').forEach(b => {
     b.addEventListener('pointerdown', e => { e.preventDefault(); padDir = b.dataset.d.split(',').map(Number); });
     for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { padDir = null; });
@@ -1604,5 +1632,5 @@ function boot() {
   })(last);
 }
 
-if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW, DECO, ROOM, genRoom, upCost };
+if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW, DECO, ROOM, genRoom, upCost, tiltToDir };
 else boot();
