@@ -1574,6 +1574,9 @@ function boot() {
   genTerrain(); resize();
   addEventListener('resize', resize);
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+  // Browser-Zoom per Fingergeste aus (iOS ignoriert user-scalable=no)
+  for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault());
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
     if (!S) { if (/^[1-9]$/.test(e.key)) codeKey(e.key); else if (e.key === 'Backspace') codeKey('del'); return; }
