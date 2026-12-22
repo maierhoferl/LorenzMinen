@@ -437,7 +437,7 @@ function drawShape(g, s, col) {
 }
 
 /* ---------- Ton (Web Audio, ohne Dateien) ---------- */
-let AC = null;
+let AC = null, acTimer = 0;
 const SFX = { hit: [220, 120, .08, 'square'], chop: [320, 160, .1, 'triangle'], coin: [660, 1320, .12, 'sine'], jump: [300, 750, .2, 'sine'],
   boom: [110, 30, .6, 'sawtooth'], build: [440, 880, .25, 'triangle'], splash: [900, 200, .25, 'sine'], pop: [500, 900, .07, 'sine'],
   bonk: [150, 90, .12, 'square'], moo: [180, 120, .5, 'sawtooth'], slurp: [300, 1200, .35, 'sine'] };
@@ -445,12 +445,15 @@ function sfx(k, delay = 0) {
   if (muted) return;
   try {
     AC = AC || new AudioContext();
+    AC.resume().catch(() => {}); // schläft nach 1 s Stille wieder ein (Akku)
+    clearTimeout(acTimer); acTimer = setTimeout(sleepAudio, 1000 + (delay + SFX[k][2]) * 1000);
     const [f0, f1, d, type] = SFX[k], o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + delay;
     o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
     g.gain.setValueAtTime(k === 'boom' ? 0.3 : 0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
     o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d + 0.02);
   } catch (e) { /* kein Ton – egal */ }
 }
+const sleepAudio = () => { if (AC) AC.suspend().catch(() => {}); };
 const fanfare = () => [0, 0.12, 0.24, 0.4].forEach((d, i) => sfx(i === 3 ? 'build' : 'coin', d));
 
 /* ---------- Partikel & Effekte ---------- */
@@ -874,16 +877,16 @@ function buildAnim(type, cost, up) {
 }
 function banimLoop(now) {
   const a = banim; if (!a || modalKind !== 'anim') return (banim = null);
-  a.t += Math.min(.05, (now - a.last) / 1000); a.last = now;
+  const dt = Math.min(.05, (now - a.last) / 1000); a.t += dt; a.last = now;
   const n = a.steps.length, si = Math.min(n - 1, Math.floor(a.t / a.dur)), k = Math.min(1, a.t / a.dur - si);
   if (si !== a.si) { sfx(si === n - 1 ? 'build' : 'coin'); if (si === n - 1) for (let q = 0; q < 90; q++) a.dust.push({ x: 360 + rnd(-40, 40), y: 120, vx: rnd(-220, 220), vy: rnd(-320, -60), g: 400, c: ['#e63946', '#ffd23f', '#52c45a', '#4cc9f0', '#f72585'][q % 5], l: rnd(1.5, 2.5), r: rnd(0, 6), conf: 1 }); }
   if (si !== a.si || !$('#bsteps').innerHTML) { a.si = si;
     $('#bsteps').innerHTML = a.steps.map((s, i) => `<span class="${i < si ? 'ok' : i === si ? 'on' : ''}">${i < si ? '✅' : s[0]} ${s[1]}</span>`).join('') + `<div class="bnow"><b>Schritt ${si + 1}/${n}:</b> ${a.steps[si][1]}${a.steps[si][2] ? ' – ' + a.steps[si][2] : ''}</div>`; }
   const cv = $('#bcv'); if (!cv) return (banim = null);
-  const r = window.devicePixelRatio || 1; if (cv.width !== 720 * r) { cv.width = 720 * r; cv.height = 400 * r; }
+  const r = pixelRatio(); if (cv.width !== 720 * r) { cv.width = 720 * r; cv.height = 400 * r; }
   const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0);
   (a.big ? drawSite : drawBench)(g, a, si, k, a.t);
-  for (const d of a.dust) { d.l -= .016; d.vy += d.g * .016; d.x += d.vx * .016; d.y += d.vy * .016; d.r += .1; g.globalAlpha = Math.max(0, Math.min(1, d.l)); g.fillStyle = d.c; if (d.conf) { g.save(); g.translate(d.x, d.y); g.rotate(d.r); g.fillRect(-5, -2.5, 10, 5); g.restore(); } else { g.beginPath(); g.arc(d.x, d.y, d.s, 0, 7); g.fill(); } }
+  for (const d of a.dust) { d.l -= dt; d.vy += d.g * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.r += 6 * dt; g.globalAlpha = Math.max(0, Math.min(1, d.l)); g.fillStyle = d.c; if (d.conf) { g.save(); g.translate(d.x, d.y); g.rotate(d.r); g.fillRect(-5, -2.5, 10, 5); g.restore(); } else { g.beginPath(); g.arc(d.x, d.y, d.s, 0, 7); g.fill(); } }
   g.globalAlpha = 1; a.dust = a.dust.filter(d => d.l > 0 && d.y < 420);
   if (a.t > n * a.dur + 1.4) return closeModal();
   requestAnimationFrame(banimLoop);
@@ -1049,8 +1052,8 @@ function update(dt) {
   updateParts(dt); updateCritters(dt);
   if (S.p.scene === 'mine') {
     const m = curMine();
-    if (m.wet) { m.wa = (m.wa || 0) + dt; while (m.wa > WATER_DT) { m.wa -= WATER_DT; const i = flood(m); if (i >= 0) part({ t: 'circ', x: i % MW + .5, y: ((i / MW) | 0) + .5, vx: 0, vy: -1, col: '#bfe9ff', s: .15, life: .5 }); } }
-    if (m.c.some(c => c === 'S') && Math.random() < dt * 3) part({ t: 'circ', x: 7.5 + rnd(-.1, .1), y: 1, vx: 0, vy: 2, g: 6, col: '#4cc9f0', s: .06, life: .4 });
+    if (m.wet) { m.wa = (m.wa || 0) + dt; while (m.wa > WATER_DT) { m.wa -= WATER_DT; const i = flood(m); if (i >= 0) part({ t: 'circ', x: i % MW + .5, y: ((i / MW) | 0) + .5, vx: 0, vy: -1, col: '#bfe9ff', s: .15, life: .5, amb: 1 }); } }
+    if (m.c.some(c => c === 'S') && Math.random() < dt * 3) part({ t: 'circ', x: 7.5 + rnd(-.1, .1), y: 1, vx: 0, vy: 2, g: 6, col: '#4cc9f0', s: .06, life: .4, amb: 1 });
   }
   hintAcc += dt; if (hintAcc > .15) { hintAcc = 0; $('#esc').hidden = !buildMode || modalOpen(); const h = hintText(); if ($('#hint').textContent !== h) $('#hint').textContent = h; }
   secAcc += dt; if (secAcc >= 1) { secAcc -= 1; tick1(); }
@@ -1183,7 +1186,7 @@ function drawObj(o, x, y, sx, sy, ts, tm, det) {
       const b = BUILD[o.t];
       if (b.blk) return drawBlock(b, sx, sy, ts);
       if (b.e) { shadow(.4); drawE(b.e, cx, by, ts * (o.t === 'garten' ? .9 : 1.3), o.t === 'garten' ? Math.sin(tm * 2 + x) * .06 : 0);
-        if (det && ['huette', 'haus', 'chalet', 'hotel', 'schloss'].includes(o.t) && Math.random() < .01) part({ t: 'circ', x: x + .7, y: y - .2, vx: .3, vy: -.6, col: 'rgba(230,230,230,.7)', s: .1, life: 2, grow: 1 });
+        if (det && ['huette', 'haus', 'chalet', 'hotel', 'schloss'].includes(o.t) && Math.random() < .01) part({ t: 'circ', x: x + .7, y: y - .2, vx: .3, vy: -.6, col: 'rgba(230,230,230,.7)', s: .1, life: 2, grow: 1, amb: 1 });
         return; }
       if (b.d === 'path') { ctx.fillStyle = '#d8cbb3'; ctx.fillRect(sx + ts * .05, sy + ts * .05, ts * .9, ts * .9); ctx.fillStyle = '#b8a88d'; for (const [a, c] of [[.3, .3], [.7, .4], [.4, .72], [.75, .78]]) { ctx.beginPath(); ctx.ellipse(sx + ts * a, sy + ts * c, ts * .12, ts * .08, 0, 0, 7); ctx.fill(); } return; }
       if (b.d === 'fence') { ctx.fillStyle = '#a0642d'; ctx.fillRect(sx, sy + ts * .4, ts, ts * .08); ctx.fillRect(sx, sy + ts * .65, ts, ts * .08); ctx.fillStyle = '#c8904a'; for (const a of [.15, .75]) ctx.fillRect(sx + ts * a, sy + ts * .25, ts * .1, ts * .65); return; }
@@ -1568,11 +1571,21 @@ async function toggleTilt() {
 }
 
 /* ---------- Start ---------- */
-function resize() { dpr = window.devicePixelRatio || 1; VW = innerWidth; VH = innerHeight; cv.width = VW * dpr; cv.height = VH * dpr; }
+const pixelRatio = () => Math.min(2, window.devicePixelRatio || 1); // ponytail: max. 2 – schärfer kostet nur Akku
+// Wie viele ms zwischen zwei Bildern? Nur zeichnen, was man auch sieht (Akku)
+function frameMs() {
+  if (!S) return 1000 / 30;
+  if (parts.some(p => !p.amb) || bombs.length || shake > 0 || Object.keys(pressAnim).length) return 1000 / 62;
+  if (modalOpen()) return 100;
+  return buildMode || !(P.idle > .5) || Math.abs(zoomT - zoom) > .001 ? 1000 / 62 : 1000 / 30;
+}
+// Neuer Takt-Zeitpunkt, wenn ein Bild fällig ist, sonst null (gleichmässig auch bei 90/120/144 Hz)
+const frameDue = (due, t, ms) => t >= due + ms - 1 ? Math.max(due + ms, t - 5) : null;
+function resize() { dpr = pixelRatio(); VW = innerWidth; VH = innerHeight; cv.width = VW * dpr; cv.height = VH * dpr; }
 function boot() {
   cv = $('#cv'); ctx = cv.getContext('2d');
   genTerrain(); resize();
-  addEventListener('resize', resize);
+  addEventListener('resize', () => { resize(); render(); }); // Grössenänderung leert das Canvas
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
   // Browser-Zoom per Fingergeste aus (iOS ignoriert user-scalable=no)
   for (const ev of ['gesturestart', 'gesturechange']) document.addEventListener(ev, e => e.preventDefault());
@@ -1623,17 +1636,18 @@ function boot() {
   });
   $('#login').addEventListener('click', loginClick);
   addEventListener('pagehide', () => saveCloud(true));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) saveCloud(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { saveCloud(true); sleepAudio(); } });
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('lm_')) localStorage.removeItem(k); } catch (e) { /* alte Geräte-Konten weg */ }
   renderLogin(); loadUsers();
-  let last = performance.now();
+  let last = performance.now(), due = 0;
   (function loop(t) {
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     if (S) update(dt);
-    render();
+    const d = frameDue(due, t, frameMs());
+    if (d !== null) { due = d; render(); }
     requestAnimationFrame(loop);
   })(last);
 }
 
-if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW, DECO, ROOM, genRoom, upCost, tiltToDir };
+if (typeof module !== 'undefined') module.exports = { genTerrain, genObjects, mineMix, genMine, genHole, flood, drain, missing, rng, terrain, inside, region, T, W, H, MW, MH, mi, idx, get START() { return START; }, PROD, BUILD, RAW, DECO, ROOM, genRoom, upCost, tiltToDir, frameDue };
 else boot();

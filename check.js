@@ -48,6 +48,12 @@ assert.deepEqual(td(20, -40, 90, 0, -40), [1, 0], 'quer (90°): beta+ = rechts')
 assert.deepEqual(td(-20, 40, 270, 0, 40), [1, 0], 'quer (270°): beta- = rechts');
 assert.deepEqual(td(0, 20, 270, 0, 0), [0, 1], 'quer (270°): gamma+ = runter');
 
+// Bildtakt: nie deutlich über dem Ziel, 60-Hz-Geräte verlieren keine Bilder
+for (const [hz, ms, lo, hi] of [[60, 1000 / 62, 598, 601], [90, 1000 / 62, 560, 640], [120, 1000 / 62, 590, 625], [144, 1000 / 62, 560, 640], [60, 1000 / 30, 290, 305], [120, 100, 95, 105]]) {
+  let due = 0, n = 0; for (let i = 1; i <= hz * 10; i++) { const d = g.frameDue(due, i * 1000 / hz, ms); if (d !== null) { due = d; n++; } }
+  assert(n >= lo && n <= hi, `Bildtakt ${hz} Hz / ${ms.toFixed(1)} ms: ${n} Bilder in 10 s`);
+}
+
 // Karte zum Anschauen
 const ch = { [T.OUT]: ' ', [T.LAKE]: '~', [T.RIVER]: '=', [T.GRASS]: '.', [T.MOUNT]: '^', [T.SNOW]: 'A' };
 let out = ''; for (let y = 0; y < H; y += 2) { for (let x = 0; x < W; x++) out += x === START.x && Math.abs(y - START.y) < 2 ? '@' : ch[terrain[idx(x, y)]]; out += '\n'; }
